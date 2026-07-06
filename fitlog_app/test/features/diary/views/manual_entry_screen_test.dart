@@ -50,7 +50,6 @@ void main() {
       expect(find.text('Date'), findsOneWidget);
       expect(find.text('Start Time'), findsOneWidget);
       expect(find.text('Duration (minutes) *'), findsOneWidget);
-      expect(find.text('Distance (km) (optional)'), findsOneWidget);
       expect(find.text('Calories (kcal) (optional)'), findsOneWidget);
       expect(find.text('Workout Name (optional)'), findsOneWidget);
       expect(find.text('SAVE WORKOUT'), findsOneWidget);

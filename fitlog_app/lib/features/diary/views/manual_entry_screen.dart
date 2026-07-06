@@ -21,14 +21,12 @@ class _ManualEntryScreenState extends ConsumerState<ManualEntryScreen> {
   TimeOfDay _selectedTime = TimeOfDay.now();
   
   final _durationController = TextEditingController();
-  final _distanceController = TextEditingController();
   final _caloriesController = TextEditingController();
   final _nameController = TextEditingController();
 
   @override
   void dispose() {
     _durationController.dispose();
-    _distanceController.dispose();
     _caloriesController.dispose();
     _nameController.dispose();
     super.dispose();
@@ -114,9 +112,6 @@ class _ManualEntryScreenState extends ConsumerState<ManualEntryScreen> {
     if (!_formKey.currentState!.validate()) return;
 
     final durationMinutes = double.parse(_durationController.text);
-    final distanceKm = _distanceController.text.isNotEmpty 
-        ? double.parse(_distanceController.text) 
-        : null;
     final calories = _caloriesController.text.isNotEmpty 
         ? double.parse(_caloriesController.text) 
         : null;
@@ -126,7 +121,7 @@ class _ManualEntryScreenState extends ConsumerState<ManualEntryScreen> {
       sportType: _selectedSport,
       startTime: _selectedDate,
       durationMinutes: durationMinutes,
-      distanceKm: distanceKm,
+      distanceKm: null,
       calories: calories,
       name: name,
     );
@@ -176,6 +171,22 @@ class _ManualEntryScreenState extends ConsumerState<ManualEntryScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
+                      // Workout Name Field (First)
+                      TextFormField(
+                        controller: _nameController,
+                        maxLines: 1,
+                        maxLength: 50,
+                        decoration: InputDecoration(
+                          labelText: 'Workout Name (optional)',
+                          hintText: 'e.g. Yoga Class, HIIT Session',
+                          prefixIcon: const Icon(Icons.edit_note),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+
                       // Sport Selection Card
                       Card(
                         elevation: 0,
@@ -370,36 +381,6 @@ class _ManualEntryScreenState extends ConsumerState<ManualEntryScreen> {
                         },
                       ),
                       const SizedBox(height: 16),
-
-                      // Distance Field
-                      TextFormField(
-                        controller: _distanceController,
-                        keyboardType: const TextInputType.numberWithOptions(
-                          decimal: true,
-                        ),
-                        inputFormatters: [
-                          FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d*')),
-                        ],
-                        decoration: InputDecoration(
-                          labelText: 'Distance (km) (optional)',
-                          hintText: 'e.g. 5.2',
-                          prefixIcon: const Icon(Icons.directions_run_outlined),
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                        ),
-                        validator: (value) {
-                          if (value != null && value.trim().isNotEmpty) {
-                            final parsed = double.tryParse(value);
-                            if (parsed == null || parsed < 0) {
-                              return 'Distance must be a non-negative number';
-                            }
-                          }
-                          return null;
-                        },
-                      ),
-                      const SizedBox(height: 16),
-
                       // Calories Field
                       TextFormField(
                         controller: _caloriesController,
@@ -426,22 +407,6 @@ class _ManualEntryScreenState extends ConsumerState<ManualEntryScreen> {
                           }
                           return null;
                         },
-                      ),
-                      const SizedBox(height: 16),
-
-                      // Name Field
-                      TextFormField(
-                        controller: _nameController,
-                        maxLines: 1,
-                        maxLength: 50,
-                        decoration: InputDecoration(
-                          labelText: 'Workout Name (optional)',
-                          hintText: 'e.g. Yoga Class, HIIT Session',
-                          prefixIcon: const Icon(Icons.edit_note),
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                        ),
                       ),
                       const SizedBox(height: 32),
 
