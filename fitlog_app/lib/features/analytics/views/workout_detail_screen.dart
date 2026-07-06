@@ -100,6 +100,71 @@ class _WorkoutDetailScreenState extends ConsumerState<WorkoutDetailScreen> {
     final sport = SportType.fromId(workout.sportType);
     final startFormatted = _formatDateTime(workout.startTime);
 
+    if (routePoints.isEmpty) {
+      return SingleChildScrollView(
+        padding: const EdgeInsets.all(24.0),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // 1. Sport Header / Title card
+            Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: sport.color.withOpacity(0.12),
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(
+                    sport.icon,
+                    color: sport.color,
+                    size: 28,
+                  ),
+                ),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        workout.name ??
+                            '${sport.name.toUpperCase()} WORKOUT',
+                        style: const TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        startFormatted,
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: colorScheme.onSurface.withOpacity(0.6),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 32),
+
+            // 2. Summary Metrics
+            const Text(
+              'WORKOUT DETAILS',
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.bold,
+                letterSpacing: 1.2,
+              ),
+            ),
+            const SizedBox(height: 16),
+            _buildNoTrackMetricsGrid(workout),
+          ],
+        ),
+      );
+    }
+
     return SingleChildScrollView(
       padding: const EdgeInsets.all(24.0),
       child: Column(
@@ -409,6 +474,36 @@ class _WorkoutDetailScreenState extends ConsumerState<WorkoutDetailScreen> {
           icon: Icons.terrain,
           iconColor: Colors.brown,
         ),
+      ],
+    );
+  }
+
+  Widget _buildNoTrackMetricsGrid(Workout workout) {
+    final duration = Duration(seconds: workout.durationSeconds.toInt());
+    final hasCalories = workout.calories != null && workout.calories! > 0;
+
+    return GridView.count(
+      crossAxisCount: hasCalories ? 2 : 1,
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
+      crossAxisSpacing: 12,
+      mainAxisSpacing: 12,
+      childAspectRatio: hasCalories ? 2.2 : 4.4,
+      children: [
+        MetricCard(
+          label: 'Duration',
+          value: duration.toHoursMinutesSeconds(),
+          icon: Icons.timer_outlined,
+          iconColor: Colors.blue,
+        ),
+        if (hasCalories)
+          MetricCard(
+            label: 'Calories',
+            value: workout.calories!.toStringAsFixed(0),
+            unit: 'kcal',
+            icon: Icons.local_fire_department,
+            iconColor: Colors.red,
+          ),
       ],
     );
   }

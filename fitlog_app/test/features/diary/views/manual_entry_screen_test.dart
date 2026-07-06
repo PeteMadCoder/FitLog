@@ -52,7 +52,7 @@ void main() {
       expect(find.text('Duration (minutes) *'), findsOneWidget);
       expect(find.text('Distance (km) (optional)'), findsOneWidget);
       expect(find.text('Calories (kcal) (optional)'), findsOneWidget);
-      expect(find.text('Workout Name / Notes (optional)'), findsOneWidget);
+      expect(find.text('Workout Name (optional)'), findsOneWidget);
       expect(find.text('SAVE WORKOUT'), findsOneWidget);
     });
 
@@ -96,7 +96,7 @@ void main() {
       await tester.enterText(durationField, '45');
 
       // Enter workout name
-      final nameField = find.widgetWithText(TextFormField, 'Workout Name / Notes (optional)');
+      final nameField = find.widgetWithText(TextFormField, 'Workout Name (optional)');
       await tester.ensureVisible(nameField);
       await tester.enterText(nameField, 'Pilates Class');
 

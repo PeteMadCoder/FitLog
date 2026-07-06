@@ -429,13 +429,13 @@ class _ManualEntryScreenState extends ConsumerState<ManualEntryScreen> {
                       ),
                       const SizedBox(height: 16),
 
-                      // Name/Notes Field
+                      // Name Field
                       TextFormField(
                         controller: _nameController,
                         maxLines: 1,
                         maxLength: 50,
                         decoration: InputDecoration(
-                          labelText: 'Workout Name / Notes (optional)',
+                          labelText: 'Workout Name (optional)',
                           hintText: 'e.g. Yoga Class, HIIT Session',
                           prefixIcon: const Icon(Icons.edit_note),
                           border: OutlineInputBorder(

@@ -70,7 +70,7 @@ void main() {
       expect(find.text('Workout not found'), findsOneWidget);
     });
 
-    testWidgets('renders workout details and metrics grid', (
+    testWidgets('renders workout details and metrics grid for workout with no track points', (
       WidgetTester tester,
     ) async {
       final workout = Workout()
@@ -80,7 +80,8 @@ void main() {
         ..distanceMeters = 3000
         ..averageSpeed = 2.5
         ..maxSpeed = 4.0
-        ..elevationGain = 50.0;
+        ..elevationGain = 50.0
+        ..calories = 150.0;
 
       await tester.pumpWidget(
         ProviderScope(
@@ -99,33 +100,20 @@ void main() {
       expect(find.text('Jun 14, 2026 at 10:00'), findsOneWidget);
 
       // Verify metrics
-      expect(find.text('3.00'), findsOneWidget); // Distance 3.00 km
-      expect(
-        find.text('20:00'),
-        findsOneWidget,
-      ); // Duration 20:00 (1200 seconds)
-      expect(
-        find.text('9.0'),
-        findsOneWidget,
-      ); // Average speed 9.0 km/h (2.5 * 3.6)
-      expect(
-        find.text('6:40'),
-        findsOneWidget,
-      ); // Average pace 6:40 /km (20 mins / 3 km)
-      expect(
-        find.text('14.4'),
-        findsOneWidget,
-      ); // Max speed 14.4 km/h (4.0 * 3.6)
-      expect(find.text('50'), findsOneWidget); // Elevation gain 50 m
+      expect(find.text('20:00'), findsOneWidget); // Duration 20:00 (1200 seconds)
+      expect(find.text('150'), findsOneWidget); // Calories
 
-      // Verify map fallback (since gpsPoints is empty)
-      expect(find.text('No GPS route recorded'), findsOneWidget);
+      // Verify track point elements are hidden
+      expect(find.text('Distance'), findsNothing);
+      expect(find.text('Avg Speed'), findsNothing);
+      expect(find.text('Avg Pace'), findsNothing);
+      expect(find.text('Max Speed'), findsNothing);
+      expect(find.text('Elevation Gain'), findsNothing);
 
-      // Verify chart fallback
-      expect(
-        find.text('Not enough telemetry data to draw charts'),
-        findsOneWidget,
-      );
+      // Verify map and charts are hidden, and export button is visible
+      expect(find.text('No GPS route recorded'), findsNothing);
+      expect(find.text('Not enough telemetry data to draw charts'), findsNothing);
+      expect(find.byIcon(Icons.share_outlined), findsOneWidget);
     });
 
     testWidgets(
@@ -281,7 +269,15 @@ void main() {
     testWidgets('shows export button and handles tap', (
       WidgetTester tester,
     ) async {
-      final workout = Workout()
+      final point1 = GpsPoint()
+        ..latitude = 37.7749
+        ..longitude = -122.4194
+        ..timestamp = DateTime.now();
+      final point2 = GpsPoint()
+        ..latitude = 37.7750
+        ..longitude = -122.4195
+        ..timestamp = DateTime.now().add(const Duration(minutes: 1));
+      final workout = TestWorkout([point1, point2])
         ..sportType = 'running'
         ..startTime = DateTime(2026, 6, 14, 10, 0);
 
