@@ -6,7 +6,7 @@ part of 'tracking_notifier.dart';
 // RiverpodGenerator
 // **************************************************************************
 
-String _$trackingNotifierHash() => r'f2c88c95aa3a0fa5ac30c7deae6e4c6eaee59272';
+String _$trackingNotifierHash() => r'dbf40dc36e6df9057004d20163caab9ee17fa6c1';
 
 /// Notifier responsible for managing the active tracking session state
 /// and processing real-time telemetry coordinates.

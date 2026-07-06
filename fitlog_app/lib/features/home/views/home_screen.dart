@@ -7,6 +7,8 @@ import 'package:fitlog_app/features/analytics/views/workout_detail_screen.dart';
 import 'package:fitlog_app/features/tracking/models/sport_type.dart';
 import 'package:fitlog_app/features/settings/views/settings_screen.dart';
 import 'package:fitlog_app/features/analytics/views/sport_workouts_screen.dart';
+import 'package:fitlog_app/app/app_providers.dart';
+import 'package:fitlog_app/features/diary/views/manual_entry_screen.dart';
 
 /// Home Dashboard showing a summary of the last workout and weekly statistics.
 class HomeScreen extends ConsumerWidget {
@@ -41,6 +43,10 @@ class HomeScreen extends ConsumerWidget {
                 loading: () => const _LoadingPlaceholder(height: 100),
                 error: (e, _) => _buildErrorState(context, e.toString()),
               ),
+              const SizedBox(height: 32),
+              _buildSectionTitle(context, 'Quick Actions'),
+              const SizedBox(height: 12),
+              _buildQuickActions(context, ref),
               const SizedBox(height: 32),
               _buildSectionTitle(context, 'Last Workout'),
               const SizedBox(height: 12),
@@ -110,6 +116,105 @@ class HomeScreen extends ConsumerWidget {
 
   Widget _buildErrorState(BuildContext context, String error) {
     return Center(child: Text('Error: $error'));
+  }
+
+  Widget _buildQuickActions(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    return Row(
+      children: [
+        Expanded(
+          child: _QuickActionCard(
+            icon: Icons.play_arrow_rounded,
+            title: 'Start Activity',
+            subtitle: 'Record route & stats',
+            color: theme.colorScheme.primary,
+            onTap: () {
+              ref.read(navigationIndexProvider.notifier).setIndex(1);
+            },
+          ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: _QuickActionCard(
+            icon: Icons.post_add_rounded,
+            title: 'Log Manual',
+            subtitle: 'Add past workout',
+            color: theme.colorScheme.secondary,
+            onTap: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (context) => const ManualEntryScreen(),
+                ),
+              );
+            },
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _QuickActionCard extends StatelessWidget {
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final Color color;
+  final VoidCallback onTap;
+
+  const _QuickActionCard({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.color,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Card(
+      elevation: 0,
+      margin: EdgeInsets.zero,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(color: theme.colorScheme.outlineVariant),
+      ),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(16),
+        child: Padding(
+          padding: const EdgeInsets.all(16.0),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: color.withOpacity(0.12),
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(icon, color: color, size: 24),
+              ),
+              const SizedBox(height: 12),
+              Text(
+                title,
+                style: theme.textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                subtitle,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }
 

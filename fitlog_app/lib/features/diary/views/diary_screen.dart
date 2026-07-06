@@ -7,6 +7,7 @@ import 'package:fitlog_app/features/diary/views/workout_calendar.dart';
 import 'package:fitlog_app/shared/extensions/duration_extensions.dart';
 import 'package:fitlog_app/core/utils/pace_calculator.dart';
 import 'package:fitlog_app/features/tracking/models/sport_type.dart';
+import 'package:fitlog_app/features/diary/views/manual_entry_screen.dart';
 
 /// Screen displaying a chronological list or calendar of all recorded workout sessions.
 class DiaryScreen extends ConsumerWidget {
@@ -59,6 +60,18 @@ class DiaryScreen extends ConsumerWidget {
           ),
         ),
       ),
+      floatingActionButton: FloatingActionButton(
+        onPressed: () {
+          Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (context) => const ManualEntryScreen(),
+            ),
+          );
+        },
+        tooltip: 'Log Manual Workout',
+        child: const Icon(Icons.add),
+      ),
     );
   }
 
@@ -98,6 +111,19 @@ class DiaryScreen extends ConsumerWidget {
               style: theme.textTheme.bodyMedium?.copyWith(
                 color: colorScheme.onSurface.withOpacity(0.6),
               ),
+            ),
+            const SizedBox(height: 24),
+            OutlinedButton.icon(
+              onPressed: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (context) => const ManualEntryScreen(),
+                  ),
+                );
+              },
+              icon: const Icon(Icons.add),
+              label: const Text('Log Manual Workout'),
             ),
           ],
         ),

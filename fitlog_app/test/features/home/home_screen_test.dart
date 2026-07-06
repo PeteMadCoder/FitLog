@@ -59,8 +59,10 @@ void main() {
     expect(find.text('RUNNING'), findsNWidgets(2));
     expect(find.text('2 activities this week'), findsOneWidget);
 
-    // Tap on the weekly sport card
-    await tester.tap(find.text('2 activities this week'));
+    // Scroll to the card and tap on the weekly sport card
+    final sportCard = find.text('2 activities this week');
+    await tester.ensureVisible(sportCard);
+    await tester.tap(sportCard);
     await tester.pumpAndSettle();
 
     // Verify SportWorkoutsScreen is displayed

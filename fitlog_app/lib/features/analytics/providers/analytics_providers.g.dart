@@ -173,7 +173,7 @@ class _WorkoutDetailProviderElement
   int get id => (origin as WorkoutDetailProvider).id;
 }
 
-String _$dashboardStatsHash() => r'f8a768a95c85dcfa4d0ec85e7c1b4b4e4fa1652b';
+String _$dashboardStatsHash() => r'8b16f85300df20199eaf4a5e85b4fa7cde5d880a';
 
 /// Provider that aggregates workout data based on the selected timeframe.
 ///
@@ -191,7 +191,7 @@ final dashboardStatsProvider =
 );
 
 typedef DashboardStatsRef = AutoDisposeStreamProviderRef<AggregatedStats>;
-String _$statsWorkoutsHash() => r'ed3d82a209344055943afc2ae66daeb29cc58b74';
+String _$statsWorkoutsHash() => r'0dfe235e5d9fbcef5e8e065a76d57f77d11fb740';
 
 /// Provider exposing workouts for the selected timeframe.
 ///
@@ -226,7 +226,7 @@ final latestWorkoutProvider = AutoDisposeStreamProvider<Workout?>.internal(
 
 typedef LatestWorkoutRef = AutoDisposeStreamProviderRef<Workout?>;
 String _$weeklyActivitySummaryHash() =>
-    r'3a761ba5e603dd2b0f40bac261ed415909e36961';
+    r'ed35538a96b6ea8099f700b46b0316e66c8a7386';
 
 /// Provider exposing a weekly activity summary grouped by sport type.
 ///
