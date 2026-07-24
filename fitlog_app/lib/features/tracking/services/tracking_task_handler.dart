@@ -44,7 +44,7 @@ class TrackingTaskHandler extends TaskHandler {
       if (data is! Map) return;
 
       final accuracy = data['accuracy'] is num ? (data['accuracy'] as num).toDouble() : null;
-      if (accuracy == null || accuracy > 35.0) return;
+      if (accuracy != null && accuracy > 80.0) return;
 
       final ts = data['timestamp'] is int
           ? DateTime.fromMillisecondsSinceEpoch(data['timestamp'] as int)

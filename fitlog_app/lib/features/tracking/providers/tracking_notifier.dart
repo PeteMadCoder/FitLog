@@ -363,7 +363,7 @@ class TrackingNotifier extends _$TrackingNotifier {
   }
 
   void _onGpsPointReceived(GpsPoint point) {
-    if (point.accuracy == null || point.accuracy! > 35.0) {
+    if (point.accuracy != null && point.accuracy! > 80.0) {
       return;
     }
     final updatedPoints = List<GpsPoint>.from(state.gpsPoints)..add(point);

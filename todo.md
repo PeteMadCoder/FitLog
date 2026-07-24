@@ -6,9 +6,9 @@ Dark mode.
 
 Localize strings (i18n) and allow users to choose language in the settings tab.
 
-Auto-pause logic (still need to look into this).
-
 Think about filters and pagination in the workout diary page.
+
+Auto-pause logic (still need to look into this).
 
 
 ## CI/CD
