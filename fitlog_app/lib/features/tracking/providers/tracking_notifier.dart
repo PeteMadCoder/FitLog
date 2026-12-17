@@ -9,6 +9,7 @@ import 'package:fitlog_app/core/errors/exceptions.dart';
 import 'package:fitlog_app/core/utils/geo_utils.dart';
 import 'package:fitlog_app/core/permissions/permission_service.dart';
 import 'package:fitlog_app/features/tracking/services/gps_service.dart';
+import 'package:fitlog_app/features/tracking/models/gps_diagnostics.dart';
 import 'package:fitlog_app/features/tracking/models/gps_point.dart';
 import 'package:fitlog_app/features/tracking/models/workout.dart';
 import 'package:fitlog_app/features/tracking/models/sensor_data.dart';
@@ -37,12 +38,19 @@ class TrackingNotifier extends _$TrackingNotifier {
     return TrackingState.initial();
   }
 
-  /// Parses a GPS point JSON message sent from the background isolate.
+  /// Parses a JSON message sent from the background isolate: either GPS
+  /// diagnostics (developer builds only) or a GPS point.
   void _onTaskData(Object data) {
     if (data is! String) return;
-    if (state.status != TrackingStatus.recording) return;
 
     final Map<String, dynamic> json = jsonDecode(data);
+    if (json['type'] == gpsDiagnosticsMessageType) {
+      if (state.status == TrackingStatus.idle) return;
+      state = state.copyWith(gpsDiagnostics: GpsDiagnostics.fromJson(json));
+      return;
+    }
+
+    if (state.status != TrackingStatus.recording) return;
     final point = GpsPoint()
       ..timestamp = DateTime.parse(json['timestamp'] as String)
       ..latitude = (json['latitude'] as num).toDouble()
@@ -357,6 +365,11 @@ class TrackingNotifier extends _$TrackingNotifier {
     _timer = null;
     ref.read(gpsServiceProvider).stopForegroundService();
   }
+
+  /// For testing only: process a message as if it came from the background
+  /// isolate.
+  @visibleForTesting
+  void handleTaskDataForTesting(Object data) => _onTaskData(data);
 
   /// For testing only: directly process a GPS point without going through
   /// the foreground task channel.

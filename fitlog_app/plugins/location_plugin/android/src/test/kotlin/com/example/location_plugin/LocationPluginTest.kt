@@ -68,6 +68,7 @@ internal class LocationPluginTest {
 
         val map = LocationPlugin.locationToMap(location)
 
+        assertEquals("location", map["type"])
         assertEquals(1_700_000_000_000L, map["timestamp"])
         assertEquals(41.28, map["latitude"])
         assertEquals(-8.62, map["longitude"])
@@ -89,5 +90,21 @@ internal class LocationPluginTest {
         assertNull(map["altitude"])
         assertNull(map["accuracy"])
         assertNull(map["speed"])
+    }
+
+    @Test
+    fun statusEventMaps_carryTheirTypeAndValues() {
+        assertEquals(
+            mapOf("type" to "providerState", "enabled" to false),
+            LocationPlugin.providerStateToMap(false)
+        )
+        assertEquals(
+            mapOf("type" to "gnssEngine", "running" to true),
+            LocationPlugin.gnssEngineToMap(true)
+        )
+        assertEquals(
+            mapOf("type" to "gnssSatellites", "satellitesInView" to 14, "satellitesUsed" to 0),
+            LocationPlugin.gnssSatellitesToMap(14, 0)
+        )
     }
 }

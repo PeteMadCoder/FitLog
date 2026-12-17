@@ -4,6 +4,8 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:fitlog_app/features/tracking/providers/tracking_notifier.dart';
 import 'package:fitlog_app/features/tracking/providers/tracking_state.dart';
+import 'package:fitlog_app/core/config/dev_flags.dart';
+import 'package:fitlog_app/features/tracking/widgets/gps_diagnostics_panel.dart';
 import 'package:fitlog_app/features/tracking/widgets/workout_metrics_widgets.dart';
 import 'package:fitlog_app/features/analytics/views/workout_detail_screen.dart';
 import 'package:fitlog_app/features/tracking/models/sport_type.dart';
@@ -11,7 +13,14 @@ import 'package:fitlog_app/features/tracking/models/sport_type.dart';
 /// Screen displayed during an active workout session.
 /// Renders a live map, routes breadcrumbs, real-time metrics, and pause/resume/stop controls.
 class ActiveWorkoutScreen extends ConsumerStatefulWidget {
-  const ActiveWorkoutScreen({super.key});
+  const ActiveWorkoutScreen({
+    super.key,
+    this.showGpsDiagnostics = DevFlags.devMode,
+  });
+
+  /// Whether to show the developer GPS diagnostics panel. Defaults to the
+  /// compile-time developer flag, so normal builds never show it.
+  final bool showGpsDiagnostics;
 
   @override
   ConsumerState<ActiveWorkoutScreen> createState() =>
@@ -179,6 +188,17 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
               ],
             ),
           ),
+
+          // Developer-only GPS diagnostics, below the status row.
+          if (widget.showGpsDiagnostics)
+            Positioned(
+              top: 100,
+              left: 16,
+              right: 16,
+              child: GpsDiagnosticsPanel(
+                diagnostics: trackingState.gpsDiagnostics,
+              ),
+            ),
 
           // 3. Floating Re-Center Button
           if (!_followUser)

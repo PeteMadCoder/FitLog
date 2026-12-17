@@ -1,3 +1,4 @@
+import 'package:fitlog_app/features/tracking/models/gps_diagnostics.dart';
 import 'package:fitlog_app/features/tracking/models/gps_point.dart';
 import 'package:fitlog_app/features/tracking/models/sensor_data.dart';
 
@@ -19,6 +20,10 @@ class TrackingState {
   final double currentAltitude;
   final double elevationGain;
 
+  /// Latest GPS pipeline diagnostics. Only sent in developer builds
+  /// (see DevFlags.devMode); null otherwise.
+  final GpsDiagnostics? gpsDiagnostics;
+
   const TrackingState({
     required this.status,
     this.activeWorkoutId,
@@ -32,6 +37,7 @@ class TrackingState {
     this.currentSpeed = 0.0,
     this.currentAltitude = 0.0,
     this.elevationGain = 0.0,
+    this.gpsDiagnostics,
   });
 
   /// Factory constructor for initial idle state.
@@ -55,6 +61,7 @@ class TrackingState {
     double? currentSpeed,
     double? currentAltitude,
     double? elevationGain,
+    GpsDiagnostics? gpsDiagnostics,
   }) {
     return TrackingState(
       status: status ?? this.status,
@@ -69,6 +76,7 @@ class TrackingState {
       currentSpeed: currentSpeed ?? this.currentSpeed,
       currentAltitude: currentAltitude ?? this.currentAltitude,
       elevationGain: elevationGain ?? this.elevationGain,
+      gpsDiagnostics: gpsDiagnostics ?? this.gpsDiagnostics,
     );
   }
 }

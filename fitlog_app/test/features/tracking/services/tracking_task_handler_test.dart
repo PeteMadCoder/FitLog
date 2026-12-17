@@ -53,6 +53,31 @@ void main() {
         expect(point!.timestamp.isBefore(before), isFalse);
       });
 
+      test('accepts events explicitly typed as location', () {
+        final point = gpsPointFromPlatformEvent({
+          'type': 'location',
+          'timestamp': 1782577941435,
+          'latitude': 41.0,
+          'longitude': -8.0,
+        });
+        expect(point, isNotNull);
+      });
+
+      test('returns null for status events', () {
+        expect(
+          gpsPointFromPlatformEvent({'type': 'providerState', 'enabled': true}),
+          isNull,
+        );
+        expect(
+          gpsPointFromPlatformEvent({
+            'type': 'gnssSatellites',
+            'latitude': 41.0,
+            'longitude': -8.0,
+          }),
+          isNull,
+        );
+      });
+
       test('returns null for malformed events', () {
         expect(gpsPointFromPlatformEvent(null), isNull);
         expect(gpsPointFromPlatformEvent('not a map'), isNull);
@@ -77,6 +102,7 @@ void main() {
       final json =
           jsonDecode(gpsPointToMainIsolateMessage(point)) as Map<String, dynamic>;
 
+      expect(json['type'], 'gpsPoint');
       expect(DateTime.parse(json['timestamp'] as String), point.timestamp);
       expect(json['latitude'], 41.2807555);
       expect(json['longitude'], -8.6190426);

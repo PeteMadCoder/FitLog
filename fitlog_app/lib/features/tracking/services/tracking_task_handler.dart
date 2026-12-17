@@ -8,6 +8,8 @@ import 'package:path_provider/path_provider.dart';
 import 'package:fitlog_app/features/tracking/models/gps_point.dart';
 import 'package:fitlog_app/features/tracking/models/workout.dart';
 import 'package:fitlog_app/features/tracking/models/sensor_data.dart';
+import 'package:fitlog_app/core/config/dev_flags.dart';
+import 'gps_diagnostics_recorder.dart';
 import 'gps_point_filter.dart';
 
 /// Entry point for the background foreground service isolate.
@@ -17,10 +19,13 @@ void startTrackingService() {
 }
 
 /// Converts a location event sent by the native LocationPlugin into a
-/// [GpsPoint]. Returns null when the event is malformed.
+/// [GpsPoint]. Returns null when the event is malformed or is a status
+/// event rather than a location fix.
 @visibleForTesting
 GpsPoint? gpsPointFromPlatformEvent(Object? data) {
   if (data is! Map) return null;
+  final type = data['type'];
+  if (type != null && type != PlatformLocationEventType.location) return null;
   final lat = data['latitude'];
   final lon = data['longitude'];
   if (lat is! num || lon is! num) return null;
@@ -42,6 +47,7 @@ GpsPoint? gpsPointFromPlatformEvent(Object? data) {
 @visibleForTesting
 String gpsPointToMainIsolateMessage(GpsPoint point) {
   return jsonEncode({
+    'type': 'gpsPoint',
     'timestamp': point.timestamp.toIso8601String(),
     'latitude': point.latitude,
     'longitude': point.longitude,
@@ -65,6 +71,7 @@ class TrackingTaskHandler extends TaskHandler {
   Future<Isar>? _isarFuture;
   int? _activeWorkoutId;
   final GpsPointFilter _filter = GpsPointFilter();
+  final GpsDiagnosticsRecorder _diagnostics = GpsDiagnosticsRecorder();
 
   // Each location event awaits database I/O. Chaining them on this future
   // processes events strictly in arrival order, which the filter relies on.
@@ -114,11 +121,14 @@ class TrackingTaskHandler extends TaskHandler {
 
   @override
   Future<void> onStart(DateTime timestamp, TaskStarter starter) async {
-    _locationSub = _locationChannel.receiveBroadcastStream().listen(
+    _locationSub = _locationChannel
+        .receiveBroadcastStream({'gnssStatus': DevFlags.devMode}).listen(
       (dynamic data) {
+        if (data is Map && _diagnostics.recordStatusEvent(data)) return;
         _locationQueue = _locationQueue.then((_) => _handleLocation(data));
       },
       onError: (Object error) {
+        _diagnostics.recordError(error);
         debugPrint('FitLog: location stream error: $error');
       },
     );
@@ -134,6 +144,7 @@ class TrackingTaskHandler extends TaskHandler {
       if (workout == null) return;
 
       final verdict = _filter.evaluate(point);
+      _diagnostics.recordFix(point, verdict);
       if (verdict != GpsFixVerdict.accepted) {
         debugPrint('FitLog: dropped location fix (${verdict.name}), '
             'accuracy=${point.accuracy}');
@@ -153,6 +164,7 @@ class TrackingTaskHandler extends TaskHandler {
         await workout.gpsPoints.update(link: [point]);
       });
     } catch (e) {
+      _diagnostics.recordError(e);
       debugPrint('FitLog: failed to record location fix: $e');
     }
   }
@@ -161,6 +173,11 @@ class TrackingTaskHandler extends TaskHandler {
   /// the notification text so elapsed time is visible even when app is closed.
   @override
   void onRepeatEvent(DateTime timestamp) async {
+    if (DevFlags.devMode) {
+      FlutterForegroundTask.sendDataToMain(
+          jsonEncode(_diagnostics.snapshot().toJson()));
+    }
+
     try {
       final isar = await _openIsar();
       double? durationSeconds;

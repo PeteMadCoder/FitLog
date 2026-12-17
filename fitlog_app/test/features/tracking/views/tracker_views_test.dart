@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:fitlog_app/features/tracking/views/tracker_screen.dart';
 import 'package:fitlog_app/features/tracking/views/active_workout_screen.dart';
+import 'package:fitlog_app/features/tracking/widgets/gps_diagnostics_panel.dart';
 import 'package:fitlog_app/features/tracking/services/gps_service.dart';
 import 'package:fitlog_app/core/permissions/permission_service.dart';
 import 'package:fitlog_app/features/tracking/models/gps_point.dart';
@@ -307,6 +308,50 @@ void main() {
 
         expect(find.text('Battery Saver Is On'), findsNothing);
         expect(find.byType(ActiveWorkoutScreen), findsOneWidget);
+      },
+    );
+
+    Widget createActiveWorkoutWidget({required bool showGpsDiagnostics}) {
+      return ProviderScope(
+        overrides: [
+          permissionServiceProvider.overrideWithValue(fakePermission),
+          gpsServiceProvider.overrideWithValue(fakeGps),
+          isarProvider.overrideWith((ref) => fakeIsar),
+        ],
+        child: MaterialApp(
+          home: ActiveWorkoutScreen(showGpsDiagnostics: showGpsDiagnostics),
+        ),
+      );
+    }
+
+    testWidgets(
+      'ActiveWorkoutScreen hides the GPS diagnostics panel by default',
+      (WidgetTester tester) async {
+        // Tests are built without --dart-define=FITLOG_DEV_MODE=true.
+        await tester.pumpWidget(ProviderScope(
+          overrides: [
+            permissionServiceProvider.overrideWithValue(fakePermission),
+            gpsServiceProvider.overrideWithValue(fakeGps),
+            isarProvider.overrideWith((ref) => fakeIsar),
+          ],
+          child: const MaterialApp(home: ActiveWorkoutScreen()),
+        ));
+        await tester.pump();
+
+        expect(find.byType(GpsDiagnosticsPanel), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'ActiveWorkoutScreen shows the GPS diagnostics panel when enabled',
+      (WidgetTester tester) async {
+        await tester.pumpWidget(
+            createActiveWorkoutWidget(showGpsDiagnostics: true));
+        await tester.pump();
+
+        expect(find.byType(GpsDiagnosticsPanel), findsOneWidget);
+        expect(find.text('GPS DIAGNOSTICS (DEV)'), findsOneWidget);
+        expect(find.text('Waiting for diagnostics...'), findsOneWidget);
       },
     );
 

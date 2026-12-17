@@ -1,9 +1,11 @@
 import 'dart:async';
+import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:fitlog_app/core/errors/exceptions.dart';
 import 'package:fitlog_app/core/permissions/permission_service.dart';
 import 'package:fitlog_app/features/tracking/services/gps_service.dart';
+import 'package:fitlog_app/features/tracking/models/gps_diagnostics.dart';
 import 'package:fitlog_app/features/tracking/models/gps_point.dart';
 import 'package:fitlog_app/features/tracking/models/workout.dart';
 import 'package:fitlog_app/features/tracking/models/sensor_data.dart';
@@ -460,6 +462,69 @@ void main() {
       expect(state.elevationGain, equals(5.0));
       expect(state.currentSpeed, equals(4.0));
       expect(state.currentAltitude, equals(105.0));
+    });
+
+    test('GPS point messages from the background isolate update the route',
+        () async {
+      final notifier = container.read(trackingNotifierProvider.notifier);
+      await notifier.startTracking('running');
+
+      notifier.handleTaskDataForTesting(jsonEncode({
+        'type': 'gpsPoint',
+        'timestamp': DateTime.now().toIso8601String(),
+        'latitude': 41.28,
+        'longitude': -8.62,
+        'altitude': 172.3,
+        'accuracy': 5.0,
+        'speed': 1.2,
+      }));
+
+      final state = container.read(trackingNotifierProvider);
+      expect(state.gpsPoints.length, equals(1));
+      expect(state.gpsPoints.first.latitude, equals(41.28));
+      expect(state.currentSpeed, equals(1.2));
+    });
+
+    test('diagnostics messages update gpsDiagnostics but not the route',
+        () async {
+      final notifier = container.read(trackingNotifierProvider.notifier);
+      await notifier.startTracking('running');
+
+      notifier.handleTaskDataForTesting(jsonEncode(const GpsDiagnostics(
+        fixesReceived: 4,
+        fixesAccepted: 1,
+        droppedByReason: {'lowAccuracy': 3},
+        satellitesInView: 12,
+        satellitesUsed: 0,
+      ).toJson()));
+
+      final state = container.read(trackingNotifierProvider);
+      expect(state.gpsPoints, isEmpty);
+      expect(state.gpsDiagnostics, isNotNull);
+      expect(state.gpsDiagnostics!.fixesReceived, equals(4));
+      expect(state.gpsDiagnostics!.droppedByReason, {'lowAccuracy': 3});
+      expect(state.gpsDiagnostics!.satellitesInView, equals(12));
+    });
+
+    test('diagnostics messages are kept while paused', () async {
+      final notifier = container.read(trackingNotifierProvider.notifier);
+      await notifier.startTracking('running');
+      notifier.pauseTracking();
+
+      notifier.handleTaskDataForTesting(
+          jsonEncode(const GpsDiagnostics(fixesReceived: 2).toJson()));
+
+      final state = container.read(trackingNotifierProvider);
+      expect(state.gpsDiagnostics!.fixesReceived, equals(2));
+    });
+
+    test('diagnostics messages are ignored while idle', () {
+      final notifier = container.read(trackingNotifierProvider.notifier);
+
+      notifier.handleTaskDataForTesting(
+          jsonEncode(const GpsDiagnostics(fixesReceived: 2).toJson()));
+
+      expect(container.read(trackingNotifierProvider).gpsDiagnostics, isNull);
     });
 
     test('setWorkoutName updates state and stopTracking saves it', () async {
