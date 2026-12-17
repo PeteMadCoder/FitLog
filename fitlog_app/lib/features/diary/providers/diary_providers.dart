@@ -2,6 +2,7 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:isar/isar.dart';
 import 'package:fitlog_app/app/app_providers.dart';
 import 'package:fitlog_app/features/tracking/models/workout.dart';
+import 'package:fitlog_app/features/diary/models/diary_filter.dart';
 
 part 'diary_providers.g.dart';
 
@@ -66,4 +67,53 @@ class DiaryViewMode extends _$DiaryViewMode {
   bool build() => false; // false = List, true = Calendar
 
   void toggle() => state = !state;
+}
+
+/// Search, type filter and pagination state of the diary list.
+/// Kept alive so the choices survive leaving and re-entering the screen.
+@Riverpod(keepAlive: true)
+class DiaryFilterState extends _$DiaryFilterState {
+  @override
+  DiaryFilter build() => const DiaryFilter();
+
+  /// Changes the search text and returns to the first page.
+  void setQuery(String query) {
+    if (query == state.query) return;
+    state = state.copyWith(query: query, page: 0);
+  }
+
+  /// Shows only [sportType], or all types when null; returns to page 1.
+  void setSportType(String? sportType) {
+    state = sportType == null
+        ? state.copyWith(clearSportType: true, page: 0)
+        : state.copyWith(sportType: sportType, page: 0);
+  }
+
+  /// Changes the page size and returns to the first page. Sizes that are
+  /// not in [DiaryFilter.pageSizeOptions] are ignored.
+  void setPageSize(int pageSize) {
+    if (!DiaryFilter.pageSizeOptions.contains(pageSize)) return;
+    state = state.copyWith(pageSize: pageSize, page: 0);
+  }
+
+  /// Moves to the zero-based [page]. Out-of-range pages are clamped when
+  /// the page is built.
+  void goToPage(int page) {
+    state = state.copyWith(page: page < 0 ? 0 : page);
+  }
+
+  /// Clears the search and type filter, keeping the page size.
+  void clearFilters() {
+    state = DiaryFilter(pageSize: state.pageSize);
+  }
+}
+
+/// The diary list page to display: [workoutHistory] filtered and paginated
+/// according to [DiaryFilterState].
+@riverpod
+AsyncValue<DiaryPage> diaryPage(DiaryPageRef ref) {
+  final filter = ref.watch(diaryFilterStateProvider);
+  return ref
+      .watch(workoutHistoryProvider)
+      .whenData((workouts) => buildDiaryPage(workouts, filter));
 }

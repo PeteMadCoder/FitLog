@@ -138,5 +138,171 @@ void main() {
       expect(find.byType(WorkoutDetailScreen), findsOneWidget);
       expect(find.text('Workout Summary'), findsOneWidget);
     });
+  
+    group('list filters and pagination', () {
+      /// Workouts named "Walk 1".."Walk N" (walking) or "Run 1".. (running),
+      /// alternating, newest first.
+      List<Workout> buildWorkouts(int count) => [
+            for (var i = 1; i <= count; i++)
+              Workout()
+                ..id = i
+                ..name = i.isEven ? 'Walk $i' : 'Run $i'
+                ..sportType = i.isEven ? 'walking' : 'running'
+                ..startTime =
+                    DateTime(2026, 12, 1).subtract(Duration(days: i))
+                ..durationSeconds = 600
+                ..distanceMeters = 1000
+                ..isCompleted = true,
+          ];
+
+      Future<void> pumpDiary(WidgetTester tester, List<Workout> workouts) async {
+        // A tall screen so every card of a page is built.
+        tester.view.physicalSize = const Size(1200, 6000);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.reset);
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              workoutHistoryProvider.overrideWith(
+                (ref) => Stream.value(workouts),
+              ),
+            ],
+            child: const MaterialApp(home: DiaryScreen()),
+          ),
+        );
+        await tester.pumpAndSettle();
+      }
+
+      int cardCount() => find.byType(Card).evaluate().length;
+
+      testWidgets('shows 10 workouts per page by default and pages forward',
+          (tester) async {
+        await pumpDiary(tester, buildWorkouts(12));
+
+        expect(cardCount(), 10);
+        expect(find.text('Page 1 of 2'), findsOneWidget);
+
+        await tester.tap(find.byTooltip('Next page'));
+        await tester.pumpAndSettle();
+
+        expect(cardCount(), 2);
+        expect(find.text('Page 2 of 2'), findsOneWidget);
+        expect(find.text('Run 11'), findsOneWidget);
+        expect(find.text('Walk 12'), findsOneWidget);
+
+        await tester.tap(find.byTooltip('Previous page'));
+        await tester.pumpAndSettle();
+        expect(find.text('Page 1 of 2'), findsOneWidget);
+      });
+
+      testWidgets('disables previous on the first and next on the last page',
+          (tester) async {
+        await pumpDiary(tester, buildWorkouts(3));
+
+        final previous = tester.widget<IconButton>(
+            find.widgetWithIcon(IconButton, Icons.chevron_left));
+        final next = tester.widget<IconButton>(
+            find.widgetWithIcon(IconButton, Icons.chevron_right));
+        expect(previous.onPressed, isNull);
+        expect(next.onPressed, isNull);
+        expect(find.text('Page 1 of 1'), findsOneWidget);
+      });
+
+      testWidgets('lets the user choose 20 workouts per page', (tester) async {
+        await pumpDiary(tester, buildWorkouts(25));
+
+        await tester.tap(find.text('10'));
+        await tester.pumpAndSettle();
+        for (final size in ['20', '50', '100']) {
+          expect(find.text(size), findsWidgets);
+        }
+        await tester.tap(find.text('20').last);
+        await tester.pumpAndSettle();
+
+        expect(cardCount(), 20);
+        expect(find.text('Page 1 of 2'), findsOneWidget);
+      });
+
+      testWidgets('searches workouts by name', (tester) async {
+        await pumpDiary(tester, buildWorkouts(12));
+
+        await tester.enterText(find.byType(TextField), 'walk 1');
+        await tester.pumpAndSettle();
+
+        // Matches "Walk 10" and "Walk 12".
+        expect(cardCount(), 2);
+        expect(find.text('Walk 10'), findsOneWidget);
+        expect(find.text('Walk 12'), findsOneWidget);
+        expect(find.text('Page 1 of 1'), findsOneWidget);
+
+        await tester.tap(find.byTooltip('Clear search'));
+        await tester.pumpAndSettle();
+        expect(cardCount(), 10);
+      });
+
+      testWidgets('filters by sport type and can show all again',
+          (tester) async {
+        await pumpDiary(tester, buildWorkouts(12));
+
+        expect(find.text('All types'), findsOneWidget);
+        await tester.tap(find.text('All types'));
+        await tester.pumpAndSettle();
+
+        // Only the types the user has, plus "Show all".
+        expect(find.text('Show all'), findsWidgets);
+        expect(find.text('Walking'), findsWidgets);
+        expect(find.text('Running'), findsWidgets);
+        expect(find.text('Cycling'), findsNothing);
+
+        await tester.tap(find.text('Walking').last);
+        await tester.pumpAndSettle();
+
+        expect(cardCount(), 6);
+        expect(find.textContaining('Run '), findsNothing);
+
+        await tester.tap(find.text('Walking').first);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Show all').last);
+        await tester.pumpAndSettle();
+
+        expect(cardCount(), 10);
+        expect(find.text('Page 1 of 2'), findsOneWidget);
+      });
+
+      testWidgets('shows a no-match state that clears the filters',
+          (tester) async {
+        await pumpDiary(tester, buildWorkouts(12));
+
+        await tester.enterText(find.byType(TextField), 'nothing like this');
+        await tester.pumpAndSettle();
+
+        expect(cardCount(), 0);
+        expect(find.text('No matching workouts'), findsOneWidget);
+
+        await tester.tap(find.text('Clear filters'));
+        await tester.pumpAndSettle();
+
+        expect(cardCount(), 10);
+        expect(find.text('No matching workouts'), findsNothing);
+        final field = tester.widget<TextField>(find.byType(TextField));
+        expect(field.controller!.text, isEmpty);
+      });
+
+      testWidgets('calendar view hides the search, filter and pagination',
+          (tester) async {
+        await pumpDiary(tester, buildWorkouts(12));
+
+        await tester.tap(find.byTooltip('Show Calendar'));
+        // The calendar loads through the database provider, which is not
+        // overridden here, so it keeps animating a loader: no pumpAndSettle.
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 100));
+
+        expect(find.byType(TextField), findsNothing);
+        expect(find.text('All types'), findsNothing);
+        expect(find.textContaining('Page '), findsNothing);
+      });
+    });
   });
 }

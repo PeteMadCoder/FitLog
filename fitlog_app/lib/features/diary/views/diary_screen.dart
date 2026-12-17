@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:fitlog_app/features/diary/models/diary_filter.dart';
 import 'package:fitlog_app/features/diary/providers/diary_providers.dart';
 import 'package:fitlog_app/features/tracking/models/workout.dart';
 import 'package:fitlog_app/features/analytics/views/workout_detail_screen.dart';
@@ -19,6 +20,8 @@ class DiaryScreen extends ConsumerWidget {
     final isCalendarView = ref.watch(diaryViewModeProvider);
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
+    final showPagination =
+        !isCalendarView && (workoutsAsync.valueOrNull?.isNotEmpty ?? false);
 
     return Scaffold(
       appBar: AppBar(
@@ -40,17 +43,7 @@ class DiaryScreen extends ConsumerWidget {
           }
           return isCalendarView
               ? const SingleChildScrollView(child: WorkoutCalendar())
-              : ListView.builder(
-                  itemCount: workouts.length,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 12,
-                  ),
-                  itemBuilder: (context, index) {
-                    final workout = workouts[index];
-                    return _buildWorkoutCard(context, workout);
-                  },
-                );
+              : const _DiaryListView();
         },
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (err, stack) => Center(
@@ -60,13 +53,13 @@ class DiaryScreen extends ConsumerWidget {
           ),
         ),
       ),
+      // Placed in the bottom bar slot so the FAB floats above the controls.
+      bottomNavigationBar: showPagination ? const _DiaryPaginationBar() : null,
       floatingActionButton: FloatingActionButton(
         onPressed: () {
           Navigator.push(
             context,
-            MaterialPageRoute(
-              builder: (context) => const ManualEntryScreen(),
-            ),
+            MaterialPageRoute(builder: (context) => const ManualEntryScreen()),
           );
         },
         tooltip: 'Log Manual Workout',
@@ -130,8 +123,16 @@ class DiaryScreen extends ConsumerWidget {
       ),
     );
   }
+}
 
-  Widget _buildWorkoutCard(BuildContext context, Workout workout) {
+/// Summary card of a single workout in the diary list.
+class _WorkoutCard extends StatelessWidget {
+  const _WorkoutCard({required this.workout});
+
+  final Workout workout;
+
+  @override
+  Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
 
@@ -210,8 +211,7 @@ class DiaryScreen extends ConsumerWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      workout.name ??
-                          '${sport.name.toUpperCase()} WORKOUT',
+                      workout.name ?? '${sport.name.toUpperCase()} WORKOUT',
                       style: const TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.bold,
@@ -308,5 +308,318 @@ class DiaryScreen extends ConsumerWidget {
     final minuteStr = dt.minute.toString().padLeft(2, '0');
     final hourStr = dt.hour.toString().padLeft(2, '0');
     return '$month ${dt.day}, ${dt.year} at $hourStr:$minuteStr';
+  }
+}
+
+/// List view of the diary: search and type filter on top, then the current
+/// page of workouts.
+class _DiaryListView extends ConsumerWidget {
+  const _DiaryListView();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final pageAsync = ref.watch(diaryPageProvider);
+    final filter = ref.watch(diaryFilterStateProvider);
+    final page = pageAsync.valueOrNull;
+    if (page == null) return const SizedBox.shrink();
+
+    return Column(
+      children: [
+        _DiaryFilterBar(sportTypeIds: page.availableSportTypeIds),
+        Expanded(
+          child: page.workouts.isEmpty
+              ? const _NoMatchingWorkouts()
+              : ListView.builder(
+                  // A new key per page/filter starts each page at the top.
+                  key: ValueKey(
+                    '${page.pageIndex}|${filter.pageSize}|'
+                    '${filter.sportType}|${filter.query}',
+                  ),
+                  itemCount: page.workouts.length,
+                  // Bottom padding keeps the last card clear of the FAB.
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 88),
+                  itemBuilder: (context, index) =>
+                      _WorkoutCard(workout: page.workouts[index]),
+                ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Search field and sport type filter box above the diary list.
+class _DiaryFilterBar extends ConsumerStatefulWidget {
+  const _DiaryFilterBar({required this.sportTypeIds});
+
+  /// Sport type ids offered by the type filter.
+  final List<String> sportTypeIds;
+
+  @override
+  ConsumerState<_DiaryFilterBar> createState() => _DiaryFilterBarState();
+}
+
+class _DiaryFilterBarState extends ConsumerState<_DiaryFilterBar> {
+  late final TextEditingController _searchController;
+
+  @override
+  void initState() {
+    super.initState();
+    _searchController = TextEditingController(
+      text: ref.read(diaryFilterStateProvider).query,
+    );
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  void _onQueryChanged(String value) {
+    ref.read(diaryFilterStateProvider.notifier).setQuery(value);
+    setState(() {}); // Show or hide the clear button.
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final filter = ref.watch(diaryFilterStateProvider);
+
+    // Keep the field in sync when the filter is cleared elsewhere.
+    if (filter.query != _searchController.text) {
+      _searchController.text = filter.query;
+    }
+
+    final fieldDecoration = BoxDecoration(
+      color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
+      borderRadius: BorderRadius.circular(16),
+    );
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+      child: Row(
+        children: [
+          Expanded(
+            child: TextField(
+              controller: _searchController,
+              onChanged: _onQueryChanged,
+              textInputAction: TextInputAction.search,
+              decoration: InputDecoration(
+                hintText: 'Search by name',
+                prefixIcon: const Icon(Icons.search),
+                suffixIcon: _searchController.text.isEmpty
+                    ? null
+                    : IconButton(
+                        icon: const Icon(Icons.close),
+                        tooltip: 'Clear search',
+                        onPressed: () {
+                          _searchController.clear();
+                          _onQueryChanged('');
+                        },
+                      ),
+                isDense: true,
+                filled: true,
+                fillColor: fieldDecoration.color,
+                contentPadding: const EdgeInsets.symmetric(vertical: 14),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(16),
+                  borderSide: BorderSide.none,
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Container(
+            height: 48,
+            padding: const EdgeInsets.only(left: 12, right: 4),
+            decoration: fieldDecoration,
+            child: _SportTypeDropdown(
+              sportTypeIds: widget.sportTypeIds,
+              selected: filter.sportType,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Compact dropdown choosing which sport type the diary shows.
+class _SportTypeDropdown extends ConsumerWidget {
+  const _SportTypeDropdown({
+    required this.sportTypeIds,
+    required this.selected,
+  });
+
+  final List<String> sportTypeIds;
+  final String? selected;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    // The selected type must be an item even if its last workout was just
+    // deleted, otherwise DropdownButton fails.
+    final ids = [
+      ...sportTypeIds,
+      if (selected != null && !sportTypeIds.contains(selected)) selected!,
+    ];
+
+    Widget label(IconData icon, String text, {Color? color}) => Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: 18, color: color),
+        const SizedBox(width: 6),
+        ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 96),
+          child: Text(text, overflow: TextOverflow.ellipsis),
+        ),
+      ],
+    );
+
+    Widget sportLabel(String id) {
+      final sport = SportType.fromId(id);
+      return label(sport.icon, sport.name, color: sport.color);
+    }
+
+    return Semantics(
+      label: 'Filter by type',
+      child: DropdownButtonHideUnderline(
+        child: DropdownButton<String?>(
+          value: selected,
+          borderRadius: BorderRadius.circular(16),
+          onChanged: (value) =>
+              ref.read(diaryFilterStateProvider.notifier).setSportType(value),
+          // Compact closed state: the selected type only.
+          selectedItemBuilder: (context) => [
+            label(Icons.filter_list, 'All types'),
+            for (final id in ids) sportLabel(id),
+          ],
+          items: [
+            DropdownMenuItem<String?>(
+              value: null,
+              child: label(Icons.filter_list, 'Show all'),
+            ),
+            for (final id in ids)
+              DropdownMenuItem<String?>(value: id, child: sportLabel(id)),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Shown when the search and type filter match no workout.
+class _NoMatchingWorkouts extends ConsumerWidget {
+  const _NoMatchingWorkouts();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(32),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              Icons.search_off,
+              size: 48,
+              color: theme.colorScheme.onSurface.withValues(alpha: 0.4),
+            ),
+            const SizedBox(height: 12),
+            Text(
+              'No matching workouts',
+              style: theme.textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'Try a different name or type.',
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextButton(
+              onPressed: () =>
+                  ref.read(diaryFilterStateProvider.notifier).clearFilters(),
+              child: const Text('Clear filters'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Page size selector and previous/next controls below the diary list.
+class _DiaryPaginationBar extends ConsumerWidget {
+  const _DiaryPaginationBar();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final page = ref.watch(diaryPageProvider).valueOrNull;
+    final filter = ref.watch(diaryFilterStateProvider);
+    if (page == null) return const SizedBox.shrink();
+
+    final theme = Theme.of(context);
+    final notifier = ref.read(diaryFilterStateProvider.notifier);
+    final mutedStyle = theme.textTheme.bodySmall?.copyWith(
+      color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
+    );
+
+    return SafeArea(
+      top: false,
+      child: Container(
+        height: 56,
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        decoration: BoxDecoration(
+          color: theme.colorScheme.surface,
+          border: Border(
+            top: BorderSide(
+              color: theme.colorScheme.outlineVariant.withValues(alpha: 0.4),
+            ),
+          ),
+        ),
+        child: Row(
+          children: [
+            Text('Per page', style: mutedStyle),
+            const SizedBox(width: 8),
+            DropdownButtonHideUnderline(
+              child: DropdownButton<int>(
+                value: filter.pageSize,
+                borderRadius: BorderRadius.circular(12),
+                onChanged: (size) {
+                  if (size != null) notifier.setPageSize(size);
+                },
+                items: [
+                  for (final size in DiaryFilter.pageSizeOptions)
+                    DropdownMenuItem(value: size, child: Text('$size')),
+                ],
+              ),
+            ),
+            const Spacer(),
+            IconButton(
+              icon: const Icon(Icons.chevron_left),
+              tooltip: 'Previous page',
+              onPressed: page.hasPreviousPage
+                  ? () => notifier.goToPage(page.pageIndex - 1)
+                  : null,
+            ),
+            Text(
+              'Page ${page.pageIndex + 1} of ${page.pageCount}',
+              style: theme.textTheme.bodyMedium,
+            ),
+            IconButton(
+              icon: const Icon(Icons.chevron_right),
+              tooltip: 'Next page',
+              onPressed: page.hasNextPage
+                  ? () => notifier.goToPage(page.pageIndex + 1)
+                  : null,
+            ),
+          ],
+        ),
+      ),
+    );
   }
 }

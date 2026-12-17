@@ -7,7 +7,7 @@ part of 'manual_entry_provider.dart';
 // **************************************************************************
 
 String _$manualEntryControllerHash() =>
-    r'968a01f466f387e3bb7fb648b5e145f86a8a0d0f';
+    r'983486caef5ad924fd7e547ff13fc799dade3a44';
 
 /// Controller for saving manual workout entries.
 ///

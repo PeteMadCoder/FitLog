@@ -186,6 +186,23 @@ class _WorkoutsByMonthProviderElement
   DateTime get month => (origin as WorkoutsByMonthProvider).month;
 }
 
+String _$diaryPageHash() => r'2d8891936fc2a6c65f0dba84638d29717e60696a';
+
+/// The diary list page to display: [workoutHistory] filtered and paginated
+/// according to [DiaryFilterState].
+///
+/// Copied from [diaryPage].
+@ProviderFor(diaryPage)
+final diaryPageProvider = AutoDisposeProvider<AsyncValue<DiaryPage>>.internal(
+  diaryPage,
+  name: r'diaryPageProvider',
+  debugGetCreateSourceHash:
+      const bool.fromEnvironment('dart.vm.product') ? null : _$diaryPageHash,
+  dependencies: null,
+  allTransitiveDependencies: null,
+);
+
+typedef DiaryPageRef = AutoDisposeProviderRef<AsyncValue<DiaryPage>>;
 String _$calendarMonthHash() => r'9bddad347bd76603d67736cd6ee9e476677830e6';
 
 /// Provider to track the currently viewed month in the calendar.
@@ -222,5 +239,24 @@ final diaryViewModeProvider =
 );
 
 typedef _$DiaryViewMode = AutoDisposeNotifier<bool>;
+String _$diaryFilterStateHash() => r'b5dda82a0eb9235fc50af52ef4a73988dbd52e2d';
+
+/// Search, type filter and pagination state of the diary list.
+/// Kept alive so the choices survive leaving and re-entering the screen.
+///
+/// Copied from [DiaryFilterState].
+@ProviderFor(DiaryFilterState)
+final diaryFilterStateProvider =
+    NotifierProvider<DiaryFilterState, DiaryFilter>.internal(
+  DiaryFilterState.new,
+  name: r'diaryFilterStateProvider',
+  debugGetCreateSourceHash: const bool.fromEnvironment('dart.vm.product')
+      ? null
+      : _$diaryFilterStateHash,
+  dependencies: null,
+  allTransitiveDependencies: null,
+);
+
+typedef _$DiaryFilterState = Notifier<DiaryFilter>;
 // ignore_for_file: type=lint
 // ignore_for_file: subtype_of_sealed_class, invalid_use_of_internal_member, invalid_use_of_visible_for_testing_member
