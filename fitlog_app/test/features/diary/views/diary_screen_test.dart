@@ -155,11 +155,17 @@ void main() {
                 ..isCompleted = true,
           ];
 
-      Future<void> pumpDiary(WidgetTester tester, List<Workout> workouts) async {
-        // A tall screen so every card of a page is built.
-        tester.view.physicalSize = const Size(1200, 6000);
-        tester.view.devicePixelRatio = 1.0;
-        addTearDown(tester.view.reset);
+      Future<void> pumpDiary(
+        WidgetTester tester,
+        List<Workout> workouts, {
+        bool tallScreen = true,
+      }) async {
+        if (tallScreen) {
+          // A tall screen so every card of a page is built.
+          tester.view.physicalSize = const Size(1200, 6000);
+          tester.view.devicePixelRatio = 1.0;
+          addTearDown(tester.view.reset);
+        }
 
         await tester.pumpWidget(
           ProviderScope(
@@ -287,6 +293,53 @@ void main() {
         expect(find.text('No matching workouts'), findsNothing);
         final field = tester.widget<TextField>(find.byType(TextField));
         expect(field.controller!.text, isEmpty);
+      });
+
+      testWidgets('search and filter scroll away with the list',
+          (tester) async {
+        await pumpDiary(tester, buildWorkouts(12), tallScreen: false);
+        expect(find.byType(TextField).hitTestable(), findsOneWidget);
+
+        await tester.drag(find.byType(CustomScrollView), const Offset(0, -500));
+        await tester.pumpAndSettle();
+
+        // Not pinned: they are out of view once the list is scrolled.
+        expect(find.byType(TextField).hitTestable(), findsNothing);
+        expect(find.text('All types').hitTestable(), findsNothing);
+        // The pagination bar stays available at the bottom.
+        expect(find.text('Page 1 of 2').hitTestable(), findsOneWidget);
+
+        await tester.drag(find.byType(CustomScrollView), const Offset(0, 2000));
+        await tester.pumpAndSettle();
+        expect(find.byType(TextField).hitTestable(), findsOneWidget);
+      });
+
+      testWidgets('changing page scrolls back to the top', (tester) async {
+        await pumpDiary(tester, buildWorkouts(12), tallScreen: false);
+
+        await tester.drag(find.byType(CustomScrollView), const Offset(0, -500));
+        await tester.pumpAndSettle();
+        expect(find.byType(TextField).hitTestable(), findsNothing);
+
+        await tester.tap(find.byTooltip('Next page'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Page 2 of 2'), findsOneWidget);
+        expect(find.byType(TextField).hitTestable(), findsOneWidget);
+      });
+
+      testWidgets('the search field keeps focus while typing', (tester) async {
+        await pumpDiary(tester, buildWorkouts(12), tallScreen: false);
+
+        await tester.enterText(find.byType(TextField), 'w');
+        await tester.pump();
+        await tester.enterText(find.byType(TextField), 'wa');
+        await tester.pump();
+
+        final editable =
+            tester.state<EditableTextState>(find.byType(EditableText));
+        expect(editable.widget.focusNode.hasFocus, isTrue);
+        expect(editable.widget.controller.text, 'wa');
       });
 
       testWidgets('calendar view hides the search, filter and pagination',

@@ -311,43 +311,71 @@ class _WorkoutCard extends StatelessWidget {
   }
 }
 
-/// List view of the diary: search and type filter on top, then the current
-/// page of workouts.
-class _DiaryListView extends ConsumerWidget {
+/// List view of the diary. The search and type filter are the first item of
+/// the scrolling content, so they scroll away with the workouts; the user
+/// scrolls back to the top to change them.
+class _DiaryListView extends ConsumerStatefulWidget {
   const _DiaryListView();
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final pageAsync = ref.watch(diaryPageProvider);
-    final filter = ref.watch(diaryFilterStateProvider);
-    final page = pageAsync.valueOrNull;
+  ConsumerState<_DiaryListView> createState() => _DiaryListViewState();
+}
+
+class _DiaryListViewState extends ConsumerState<_DiaryListView> {
+  final ScrollController _scrollController = ScrollController();
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // Start each new page at the top. Search changes are excluded: the user
+    // is typing at the top already, and the scroll view must not be
+    // rebuilt or reset while the search field has focus.
+    ref.listen<DiaryFilter>(diaryFilterStateProvider, (previous, next) {
+      final pageChanged =
+          previous == null ||
+          previous.page != next.page ||
+          previous.pageSize != next.pageSize ||
+          previous.sportType != next.sportType;
+      if (pageChanged && _scrollController.hasClients) {
+        _scrollController.jumpTo(0);
+      }
+    });
+
+    final page = ref.watch(diaryPageProvider).valueOrNull;
     if (page == null) return const SizedBox.shrink();
 
-    return Column(
-      children: [
-        _DiaryFilterBar(sportTypeIds: page.availableSportTypeIds),
-        Expanded(
-          child: page.workouts.isEmpty
-              ? const _NoMatchingWorkouts()
-              : ListView.builder(
-                  // A new key per page/filter starts each page at the top.
-                  key: ValueKey(
-                    '${page.pageIndex}|${filter.pageSize}|'
-                    '${filter.sportType}|${filter.query}',
-                  ),
-                  itemCount: page.workouts.length,
-                  // Bottom padding keeps the last card clear of the FAB.
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 88),
-                  itemBuilder: (context, index) =>
-                      _WorkoutCard(workout: page.workouts[index]),
-                ),
+    return CustomScrollView(
+      controller: _scrollController,
+      slivers: [
+        SliverToBoxAdapter(
+          child: _DiaryFilterBar(sportTypeIds: page.availableSportTypeIds),
         ),
+        if (page.workouts.isEmpty)
+          const SliverFillRemaining(
+            hasScrollBody: false,
+            child: _NoMatchingWorkouts(),
+          )
+        else
+          SliverPadding(
+            // Bottom padding keeps the last card clear of the FAB.
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 88),
+            sliver: SliverList.builder(
+              itemCount: page.workouts.length,
+              itemBuilder: (context, index) =>
+                  _WorkoutCard(workout: page.workouts[index]),
+            ),
+          ),
       ],
     );
   }
 }
 
-/// Search field and sport type filter box above the diary list.
+/// Search field and sport type filter box at the top of the diary list.
 class _DiaryFilterBar extends ConsumerStatefulWidget {
   const _DiaryFilterBar({required this.sportTypeIds});
 
