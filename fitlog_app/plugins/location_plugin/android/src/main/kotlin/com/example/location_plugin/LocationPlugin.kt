@@ -17,14 +17,18 @@ import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 
 /**
- * Streams raw GNSS fixes to Dart and reports battery saver restrictions.
+ * Streams location fixes to Dart and reports battery saver restrictions.
  *
- * Only LocationManager.GPS_PROVIDER is used, on purpose. The fused provider
- * silently falls back to Wi-Fi and cell-tower positions when GNSS is
- * unavailable (for example when battery saver turns GNSS off with the screen
- * off). Those positions can be kilometers off, and nothing in the Location
- * object reliably identifies them. With GNSS only, a missing signal produces
- * a gap in the track instead of teleporting points.
+ * Two LocationManager providers are requested:
+ * - GPS_PROVIDER: satellite fixes, the primary source.
+ * - NETWORK_PROVIDER: Wi-Fi and cell-tower fixes, so there are positions
+ *   where satellites cannot be locked (indoors, dense buildings).
+ *
+ * The fused provider is not used: it mixes both sources silently, and
+ * nothing in its Location objects tells a satellite fix from a Wi-Fi or
+ * cell guess that can be kilometers off. Here every fix carries its
+ * "provider", and the Dart side (GpsPointFilter) decides when a network fix
+ * may be used.
  */
 class LocationPlugin : FlutterPlugin, EventChannel.StreamHandler,
     MethodChannel.MethodCallHandler {
@@ -144,12 +148,18 @@ class LocationPlugin : FlutterPlugin, EventChannel.StreamHandler,
 
             // Overridden explicitly: these are abstract before API 30, and a
             // missing implementation crashes when GPS is toggled.
+            // Only the GPS provider state is reported: it is the one that
+            // matters for track quality.
             override fun onProviderEnabled(provider: String) {
-                sink.success(providerStateToMap(true))
+                if (provider == LocationManager.GPS_PROVIDER) {
+                    sink.success(providerStateToMap(true))
+                }
             }
 
             override fun onProviderDisabled(provider: String) {
-                sink.success(providerStateToMap(false))
+                if (provider == LocationManager.GPS_PROVIDER) {
+                    sink.success(providerStateToMap(false))
+                }
             }
 
             @Deprecated("Deprecated in Java")
@@ -179,6 +189,23 @@ class LocationPlugin : FlutterPlugin, EventChannel.StreamHandler,
 
         locationManager = manager
         gnssListener = listener
+
+        // Network fixes are a fallback; failing to get them must not stop
+        // GPS tracking.
+        try {
+            if (manager.allProviders.contains(LocationManager.NETWORK_PROVIDER)) {
+                manager.requestLocationUpdates(
+                    LocationManager.NETWORK_PROVIDER,
+                    MIN_TIME_MS,
+                    0f,
+                    listener,
+                    Looper.getMainLooper()
+                )
+            }
+        } catch (_: SecurityException) {
+        } catch (_: IllegalArgumentException) {
+        }
+
         sink.success(providerStateToMap(manager.isProviderEnabled(LocationManager.GPS_PROVIDER)))
 
         val wantsGnssStatus = (arguments as? Map<*, *>)?.get(ARG_GNSS_STATUS) == true

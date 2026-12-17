@@ -44,6 +44,18 @@ void main() {
       expect(d.lastFixReceivedAt, clockTime);
     });
 
+    test('counts accepted fixes per source', () {
+      recorder.recordFix(_point(accuracy: 5), GpsFixVerdict.accepted);
+      recorder.recordFix(_point(accuracy: 20), GpsFixVerdict.accepted,
+          source: LocationSource.network);
+      recorder.recordFix(_point(accuracy: 20), GpsFixVerdict.gpsPreferred,
+          source: LocationSource.network);
+
+      final d = recorder.snapshot();
+      expect(d.acceptedBySource, {'gps': 1, 'network': 1});
+      expect(d.droppedByReason, {'gpsPreferred': 1});
+    });
+
     test('records provider, engine and satellite status events', () {
       expect(
         recorder.recordStatusEvent({'type': 'providerState', 'enabled': true}),

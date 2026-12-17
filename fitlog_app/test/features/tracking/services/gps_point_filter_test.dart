@@ -168,6 +168,87 @@ void main() {
       });
     });
 
+    group('location source', () {
+      test('maps Android provider names to sources', () {
+        expect(LocationSource.fromProviderName('gps'), LocationSource.gps);
+        expect(LocationSource.fromProviderName(null), LocationSource.gps);
+        expect(
+            LocationSource.fromProviderName('network'), LocationSource.network);
+        expect(LocationSource.fromProviderName('fused'), LocationSource.network);
+      });
+
+      test('accepts network fixes when no GPS fix was ever accepted', () {
+        // Indoors: satellites never lock, Wi-Fi positions keep the track.
+        expect(
+          filter.accept(_point(41.28, -8.62, seconds: 0, accuracy: 20),
+              source: LocationSource.network),
+          isTrue,
+        );
+        expect(
+          filter.accept(_point(41.28001, -8.62, seconds: 5, accuracy: 20),
+              source: LocationSource.network),
+          isTrue,
+        );
+      });
+
+      test('refuses network fixes while GPS fixes are recent', () {
+        filter.accept(_point(41.28, -8.62, seconds: 0));
+        final network = _point(41.28001, -8.62, seconds: 9.9, accuracy: 20);
+        expect(filter.evaluate(network, source: LocationSource.network),
+            GpsFixVerdict.gpsPreferred);
+        expect(filter.accept(network, source: LocationSource.network), isFalse);
+      });
+
+      test('falls back to network fixes after the GPS priority window', () {
+        filter.accept(_point(41.28, -8.62, seconds: 0));
+        final network = _point(41.28001, -8.62, seconds: 10, accuracy: 20);
+        expect(filter.accept(network, source: LocationSource.network), isTrue);
+      });
+
+      test('network fixes do not extend the GPS priority window', () {
+        filter.accept(_point(41.28, -8.62, seconds: 0));
+        filter.accept(_point(41.28001, -8.62, seconds: 11, accuracy: 20),
+            source: LocationSource.network);
+        // Still no GPS for 12 s: the next network fix is accepted too.
+        expect(
+          filter.accept(_point(41.28002, -8.62, seconds: 12, accuracy: 20),
+              source: LocationSource.network),
+          isTrue,
+        );
+      });
+
+      test('GPS fixes are accepted right after network fixes', () {
+        filter.accept(_point(41.28, -8.62, seconds: 0, accuracy: 20),
+            source: LocationSource.network);
+        expect(filter.accept(_point(41.28001, -8.62, seconds: 1)), isTrue);
+      });
+
+      test('network fixes are still subject to accuracy and speed checks', () {
+        expect(
+          filter.evaluate(_point(41.28, -8.62, seconds: 0, accuracy: 600),
+              source: LocationSource.network),
+          GpsFixVerdict.lowAccuracy,
+        );
+        filter.accept(_point(41.2818737, -8.6253026, seconds: 0, accuracy: 20),
+            source: LocationSource.network);
+        expect(
+          filter.evaluate(_point(41.2840829, -8.610742, seconds: 8.758,
+              accuracy: 20), source: LocationSource.network),
+          GpsFixVerdict.implausibleJump,
+        );
+      });
+
+      test('reset also forgets the last GPS fix time', () {
+        filter.accept(_point(41.28, -8.62, seconds: 0));
+        filter.reset();
+        expect(
+          filter.accept(_point(41.28, -8.62, seconds: 1, accuracy: 20),
+              source: LocationSource.network),
+          isTrue,
+        );
+      });
+    });
+
     test('reset forgets the reference fix', () {
       filter.accept(_point(41.28, -8.62, seconds: 0));
       filter.reset();

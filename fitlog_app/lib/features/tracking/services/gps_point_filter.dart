@@ -1,6 +1,24 @@
 import 'package:fitlog_app/core/utils/geo_utils.dart';
 import 'package:fitlog_app/features/tracking/models/gps_point.dart';
 
+/// Where a location fix came from.
+enum LocationSource {
+  /// Satellite (GNSS) fix from Android's GPS provider.
+  gps,
+
+  /// Wi-Fi or cell-tower fix from Android's network provider, or any other
+  /// provider that is not GPS. Less trustworthy: it can be far off.
+  network;
+
+  /// Maps an Android provider name to a source. A missing name counts as
+  /// GPS (events without a provider only ever came from the GPS provider);
+  /// any other non-GPS name counts as network.
+  static LocationSource fromProviderName(Object? provider) {
+    if (provider == null || provider == 'gps') return LocationSource.gps;
+    return LocationSource.network;
+  }
+}
+
 /// Outcome of evaluating a single location fix with [GpsPointFilter].
 enum GpsFixVerdict {
   /// The fix is plausible and should be recorded.
@@ -14,6 +32,9 @@ enum GpsFixVerdict {
 
   /// The fix is not newer than the last accepted fix (duplicate or stale).
   outOfOrder,
+
+  /// A network fix arrived while satellite fixes are available.
+  gpsPreferred,
 
   /// Reaching the fix from the last accepted one would require an
   /// impossible speed.
@@ -35,7 +56,11 @@ enum GpsFixVerdict {
 /// 1. Accuracy: fixes reporting an accuracy worse than [maxAccuracyMeters]
 ///    are rejected. Fixes without an accuracy value are not rejected here.
 /// 2. Ordering: a fix must be strictly newer than the last accepted fix.
-/// 3. Speed: the distance travelled must be reachable in the elapsed time:
+/// 3. Source: network (Wi-Fi/cell) fixes are used only as a fallback, when
+///    no GPS fix was accepted during the last [gpsPriorityWindow]. Indoors
+///    this still produces a track; outdoors the satellite track is never
+///    mixed with network guesses.
+/// 4. Speed: the distance travelled must be reachable in the elapsed time:
 ///
 ///        distance <= maxSpeed * elapsed + accuracyPrev + accuracyNew
 ///
@@ -48,7 +73,12 @@ class GpsPointFilter {
   GpsPointFilter({
     this.maxAccuracyMeters = defaultMaxAccuracyMeters,
     this.maxSpeedMetersPerSecond = defaultMaxSpeedMetersPerSecond,
+    this.gpsPriorityWindow = defaultGpsPriorityWindow,
   });
+
+  /// A GPS fix normally arrives every second. If none was accepted for this
+  /// long, satellites are considered unavailable and network fixes are used.
+  static const Duration defaultGpsPriorityWindow = Duration(seconds: 10);
 
   /// GNSS fixes outdoors are typically within 5-20 m, and under tree cover
   /// or between buildings within 30-50 m. A fix reporting worse than this
@@ -66,18 +96,32 @@ class GpsPointFilter {
   /// Upper bound of plausible movement speed, in meters per second.
   final double maxSpeedMetersPerSecond;
 
+  /// How long after the last accepted GPS fix network fixes are refused.
+  final Duration gpsPriorityWindow;
+
   GpsPoint? _lastAccepted;
+  DateTime? _lastGpsAcceptedAt;
 
   /// The most recent fix accepted by this filter, or null if none yet.
   GpsPoint? get lastAccepted => _lastAccepted;
 
-  /// Evaluates [point] without changing the filter state.
-  GpsFixVerdict evaluate(GpsPoint point) {
+  /// Evaluates [point] from [source] without changing the filter state.
+  GpsFixVerdict evaluate(
+    GpsPoint point, {
+    LocationSource source = LocationSource.gps,
+  }) {
     if (!_hasValidCoordinates(point)) return GpsFixVerdict.invalidCoordinates;
 
     final accuracy = point.accuracy;
     if (accuracy != null && accuracy > maxAccuracyMeters) {
       return GpsFixVerdict.lowAccuracy;
+    }
+
+    final lastGpsAt = _lastGpsAcceptedAt;
+    if (source == LocationSource.network &&
+        lastGpsAt != null &&
+        point.timestamp.difference(lastGpsAt) < gpsPriorityWindow) {
+      return GpsFixVerdict.gpsPreferred;
     }
 
     final previous = _lastAccepted;
@@ -103,15 +147,19 @@ class GpsPointFilter {
 
   /// Evaluates [point] and, if accepted, records it as the new reference.
   /// Returns true when the point should be recorded.
-  bool accept(GpsPoint point) {
-    if (evaluate(point) != GpsFixVerdict.accepted) return false;
+  bool accept(GpsPoint point, {LocationSource source = LocationSource.gps}) {
+    if (evaluate(point, source: source) != GpsFixVerdict.accepted) {
+      return false;
+    }
     _lastAccepted = point;
+    if (source == LocationSource.gps) _lastGpsAcceptedAt = point.timestamp;
     return true;
   }
 
   /// Forgets the last accepted fix, e.g. when a different workout starts.
   void reset() {
     _lastAccepted = null;
+    _lastGpsAcceptedAt = null;
   }
 
   static bool _hasValidCoordinates(GpsPoint point) {

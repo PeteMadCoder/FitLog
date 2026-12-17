@@ -47,6 +47,16 @@ void main() {
       ]);
     });
 
+    test('shows accepted fixes per source', () {
+      const d = GpsDiagnostics(
+        fixesReceived: 9,
+        fixesAccepted: 8,
+        acceptedBySource: {'gps': 5, 'network': 3},
+      );
+      expect(GpsDiagnosticsPanel.describe(d, now),
+          contains('Fixes: 9 received, 8 accepted (gps 5, network 3)'));
+    });
+
     testWidgets('renders the title and every line', (tester) async {
       const d = GpsDiagnostics(gpsProviderEnabled: false);
       await tester.pumpWidget(MaterialApp(

@@ -38,6 +38,10 @@ class GpsDiagnosticsPanel extends StatelessWidget {
       lastFix = '$accuracy, ${ago < 0 ? 0 : ago} s ago';
     }
 
+    final bySource = d.acceptedBySource.isEmpty
+        ? ''
+        : ' (${d.acceptedBySource.entries.map((e) => '${e.key} ${e.value}').join(', ')})';
+
     final dropped = d.droppedByReason.isEmpty
         ? 'none'
         : d.droppedByReason.entries
@@ -48,7 +52,8 @@ class GpsDiagnosticsPanel extends StatelessWidget {
       'GPS: ${flag(d.gpsProviderEnabled, 'on', 'off')}'
           ' | Engine: ${flag(d.gnssEngineRunning, 'running', 'stopped')}',
       'Satellites: $satellites',
-      'Fixes: ${d.fixesReceived} received, ${d.fixesAccepted} accepted',
+      'Fixes: ${d.fixesReceived} received, ${d.fixesAccepted} accepted'
+          '$bySource',
       'Last fix: $lastFix',
       'Dropped: $dropped',
       if (d.lastError != null) 'Error: ${d.lastError}',

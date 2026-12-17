@@ -143,14 +143,16 @@ class TrackingTaskHandler extends TaskHandler {
       final workout = await _activeWorkout(isar);
       if (workout == null) return;
 
-      final verdict = _filter.evaluate(point);
-      _diagnostics.recordFix(point, verdict);
+      final source = LocationSource.fromProviderName(
+          data is Map ? data['provider'] : null);
+      final verdict = _filter.evaluate(point, source: source);
+      _diagnostics.recordFix(point, verdict, source: source);
       if (verdict != GpsFixVerdict.accepted) {
-        debugPrint('FitLog: dropped location fix (${verdict.name}), '
-            'accuracy=${point.accuracy}');
+        debugPrint('FitLog: dropped ${source.name} location fix '
+            '(${verdict.name}), accuracy=${point.accuracy}');
         return;
       }
-      _filter.accept(point);
+      _filter.accept(point, source: source);
 
       // Send to main isolate for live UI updates.
       FlutterForegroundTask.sendDataToMain(gpsPointToMainIsolateMessage(point));

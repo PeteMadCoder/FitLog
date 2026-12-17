@@ -21,6 +21,7 @@ class GpsDiagnosticsRecorder {
   int _fixesReceived = 0;
   int _fixesAccepted = 0;
   final Map<String, int> _droppedByReason = {};
+  final Map<String, int> _acceptedBySource = {};
   double? _lastFixAccuracy;
   DateTime? _lastFixReceivedAt;
   int? _satellitesInView;
@@ -29,13 +30,18 @@ class GpsDiagnosticsRecorder {
   bool? _gnssEngineRunning;
   String? _lastError;
 
-  /// Records a location fix and the filter's verdict on it.
-  void recordFix(GpsPoint point, GpsFixVerdict verdict) {
+  /// Records a location fix from [source] and the filter's verdict on it.
+  void recordFix(
+    GpsPoint point,
+    GpsFixVerdict verdict, {
+    LocationSource source = LocationSource.gps,
+  }) {
     _fixesReceived++;
     _lastFixAccuracy = point.accuracy;
     _lastFixReceivedAt = _clock();
     if (verdict == GpsFixVerdict.accepted) {
       _fixesAccepted++;
+      _acceptedBySource.update(source.name, (n) => n + 1, ifAbsent: () => 1);
     } else {
       _droppedByReason.update(verdict.name, (n) => n + 1, ifAbsent: () => 1);
     }
@@ -77,6 +83,7 @@ class GpsDiagnosticsRecorder {
         fixesReceived: _fixesReceived,
         fixesAccepted: _fixesAccepted,
         droppedByReason: Map.unmodifiable(_droppedByReason),
+        acceptedBySource: Map.unmodifiable(_acceptedBySource),
         lastFixAccuracy: _lastFixAccuracy,
         lastFixReceivedAt: _lastFixReceivedAt,
         satellitesInView: _satellitesInView,

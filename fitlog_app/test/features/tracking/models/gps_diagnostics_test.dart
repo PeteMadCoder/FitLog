@@ -9,6 +9,7 @@ void main() {
         fixesReceived: 12,
         fixesAccepted: 9,
         droppedByReason: const {'lowAccuracy': 2, 'implausibleJump': 1},
+        acceptedBySource: const {'gps': 7, 'network': 2},
         lastFixAccuracy: 7.5,
         lastFixReceivedAt: DateTime.utc(2026, 12, 17, 10, 0, 5),
         satellitesInView: 14,
@@ -27,6 +28,7 @@ void main() {
       expect(restored.fixesAccepted, 9);
       expect(restored.droppedByReason,
           {'lowAccuracy': 2, 'implausibleJump': 1});
+      expect(restored.acceptedBySource, {'gps': 7, 'network': 2});
       expect(restored.lastFixAccuracy, 7.5);
       expect(restored.lastFixReceivedAt, DateTime.utc(2026, 12, 17, 10, 0, 5));
       expect(restored.satellitesInView, 14);
@@ -45,6 +47,7 @@ void main() {
       expect(restored.fixesReceived, 0);
       expect(restored.fixesAccepted, 0);
       expect(restored.droppedByReason, isEmpty);
+      expect(restored.acceptedBySource, isEmpty);
       expect(restored.lastFixReceivedAt, isNull);
       expect(restored.satellitesInView, isNull);
       expect(restored.gpsProviderEnabled, isNull);

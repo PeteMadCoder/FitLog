@@ -11,6 +11,7 @@ class GpsDiagnostics {
     this.fixesReceived = 0,
     this.fixesAccepted = 0,
     this.droppedByReason = const {},
+    this.acceptedBySource = const {},
     this.lastFixAccuracy,
     this.lastFixReceivedAt,
     this.satellitesInView,
@@ -28,6 +29,9 @@ class GpsDiagnostics {
 
   /// Rejected fixes, keyed by the rejection reason (a GpsFixVerdict name).
   final Map<String, int> droppedByReason;
+
+  /// Accepted fixes, keyed by source (a LocationSource name: gps, network).
+  final Map<String, int> acceptedBySource;
 
   /// Reported accuracy in meters of the most recent fix, accepted or not.
   final double? lastFixAccuracy;
@@ -55,6 +59,7 @@ class GpsDiagnostics {
         'fixesReceived': fixesReceived,
         'fixesAccepted': fixesAccepted,
         'droppedByReason': droppedByReason,
+        'acceptedBySource': acceptedBySource,
         'lastFixAccuracy': lastFixAccuracy,
         'lastFixReceivedAt': lastFixReceivedAt?.toIso8601String(),
         'satellitesInView': satellitesInView,
@@ -65,18 +70,12 @@ class GpsDiagnostics {
       };
 
   factory GpsDiagnostics.fromJson(Map<String, dynamic> json) {
-    final dropped = json['droppedByReason'];
     final receivedAt = json['lastFixReceivedAt'];
     return GpsDiagnostics(
       fixesReceived: (json['fixesReceived'] as num?)?.toInt() ?? 0,
       fixesAccepted: (json['fixesAccepted'] as num?)?.toInt() ?? 0,
-      droppedByReason: dropped is Map
-          ? {
-              for (final entry in dropped.entries)
-                if (entry.value is num)
-                  entry.key.toString(): (entry.value as num).toInt(),
-            }
-          : const {},
+      droppedByReason: _countsFromJson(json['droppedByReason']),
+      acceptedBySource: _countsFromJson(json['acceptedBySource']),
       lastFixAccuracy: (json['lastFixAccuracy'] as num?)?.toDouble(),
       lastFixReceivedAt:
           receivedAt is String ? DateTime.tryParse(receivedAt) : null,
@@ -86,5 +85,14 @@ class GpsDiagnostics {
       gnssEngineRunning: json['gnssEngineRunning'] as bool?,
       lastError: json['lastError'] as String?,
     );
+  }
+
+  static Map<String, int> _countsFromJson(Object? value) {
+    if (value is! Map) return const {};
+    return {
+      for (final entry in value.entries)
+        if (entry.value is num)
+          entry.key.toString(): (entry.value as num).toInt(),
+    };
   }
 }
