@@ -29,3 +29,27 @@ In order to build the app for the developers (allows to see errors better), use 
 cd fitlog_app
 flutter build apk --dart-define=FITLOG_DEV_MODE=true
 ```
+
+
+## Extract data from Sports Tracker
+
+Initial setup (install dependencies):
+```bash
+cd sports_tracker_extractor
+python3 -m venv venv
+source venv/bin/activate
+pip install -r requirements.txt
+playwright install chromium
+```
+
+
+Run the extraction and compilation:
+```bash
+python main.py --both
+```
+
+If you don't want to run the extraction and compilation together, you are free to change the flag `--both`, ot either `--extract` or `--compile`.
+
+There are also these additional flags:
+- `--data-dir <dir>`: where GPX files are saved and read (default data)
+- `--output <file>`: name of the compiled JSON (default workouts_import.json)
