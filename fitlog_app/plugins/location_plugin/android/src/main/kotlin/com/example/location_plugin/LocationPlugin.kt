@@ -6,152 +6,156 @@ import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
 import android.os.Build
-import android.os.Handler
-import android.os.HandlerThread
+import android.os.Bundle
 import android.os.Looper
 import android.os.PowerManager
-import com.google.android.gms.location.*
 import io.flutter.embedding.engine.plugins.FlutterPlugin
 import io.flutter.plugin.common.EventChannel
+import io.flutter.plugin.common.MethodCall
+import io.flutter.plugin.common.MethodChannel
 
-class LocationPlugin : FlutterPlugin, EventChannel.StreamHandler {
+/**
+ * Streams raw GNSS fixes to Dart and reports battery saver restrictions.
+ *
+ * Only LocationManager.GPS_PROVIDER is used, on purpose. The fused provider
+ * silently falls back to Wi-Fi and cell-tower positions when GNSS is
+ * unavailable (for example when battery saver turns GNSS off with the screen
+ * off). Those positions can be kilometers off, and nothing in the Location
+ * object reliably identifies them. With GNSS only, a missing signal produces
+ * a gap in the track instead of teleporting points.
+ */
+class LocationPlugin : FlutterPlugin, EventChannel.StreamHandler,
+    MethodChannel.MethodCallHandler {
     companion object {
         const val EVENT_CHANNEL = "com.example.fitlog_app/location"
+        const val METHOD_CHANNEL = "location_plugin"
+
+        /** Requested interval between fixes. */
+        private const val MIN_TIME_MS = 1000L
+
+        /** Converts a fix into the map sent over the event channel. */
+        internal fun locationToMap(location: Location): Map<String, Any?> = mapOf(
+            "timestamp" to location.time,
+            "latitude" to location.latitude,
+            "longitude" to location.longitude,
+            "altitude" to if (location.hasAltitude()) location.altitude else null,
+            "accuracy" to if (location.hasAccuracy()) location.accuracy.toDouble() else null,
+            "speed" to if (location.hasSpeed()) location.speed.toDouble() else null,
+            "provider" to location.provider
+        )
+
+        /** Builds the battery saver status map returned to Dart. */
+        internal fun powerSaveStatusToMap(
+            isPowerSaveMode: Boolean,
+            locationPowerSaveMode: Int
+        ): Map<String, Any> = mapOf(
+            "isPowerSaveMode" to isPowerSaveMode,
+            "locationPowerSaveMode" to locationPowerSaveMode
+        )
     }
 
     private var eventChannel: EventChannel? = null
-    private var fusedClient: FusedLocationProviderClient? = null
-    private var locationCallback: LocationCallback? = null
-    private var locationManager: LocationManager? = null
-    private var fallbackListener: LocationListener? = null
-    private lateinit var context: Context
+    private var methodChannel: MethodChannel? = null
+    private var context: Context? = null
 
-    private var handlerThread: HandlerThread? = null
-    private var backgroundHandler: Handler? = null
-    private val mainHandler = Handler(Looper.getMainLooper())
-    private var wakeLock: PowerManager.WakeLock? = null
-    private var lastLocationTime: Long = 0L
+    private var locationManager: LocationManager? = null
+    private var gnssListener: LocationListener? = null
 
     override fun onAttachedToEngine(binding: FlutterPlugin.FlutterPluginBinding) {
         context = binding.applicationContext
-        eventChannel = EventChannel(binding.binaryMessenger, EVENT_CHANNEL)
-        eventChannel!!.setStreamHandler(this)
+        eventChannel = EventChannel(binding.binaryMessenger, EVENT_CHANNEL).also {
+            it.setStreamHandler(this)
+        }
+        methodChannel = MethodChannel(binding.binaryMessenger, METHOD_CHANNEL).also {
+            it.setMethodCallHandler(this)
+        }
     }
 
     override fun onDetachedFromEngine(binding: FlutterPlugin.FlutterPluginBinding) {
         stopUpdates()
         eventChannel?.setStreamHandler(null)
         eventChannel = null
+        methodChannel?.setMethodCallHandler(null)
+        methodChannel = null
+        context = null
+    }
+
+    override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
+        when (call.method) {
+            "getPlatformVersion" -> result.success("Android " + Build.VERSION.RELEASE)
+            "getLocationPowerSaveStatus" -> result.success(readPowerSaveStatus())
+            else -> result.notImplemented()
+        }
+    }
+
+    private fun readPowerSaveStatus(): Map<String, Any> {
+        val powerManager = context?.getSystemService(Context.POWER_SERVICE) as? PowerManager
+            ?: return powerSaveStatusToMap(false, PowerManager.LOCATION_MODE_NO_CHANGE)
+        // getLocationPowerSaveMode() reports how location behaves while
+        // battery saver is on, and NO_CHANGE while it is off.
+        val locationMode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            powerManager.locationPowerSaveMode
+        } else {
+            PowerManager.LOCATION_MODE_NO_CHANGE
+        }
+        return powerSaveStatusToMap(powerManager.isPowerSaveMode, locationMode)
     }
 
     @SuppressLint("MissingPermission")
     override fun onListen(arguments: Any?, sink: EventChannel.EventSink) {
-        acquireWakeLock()
-        startBackgroundThread()
+        stopUpdates()
 
-        fusedClient = LocationServices.getFusedLocationProviderClient(context)
-        locationManager = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager
-
-        val request = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 1000L)
-            .setMinUpdateIntervalMillis(500L)
-            .setMaxUpdateDelayMillis(0L) // Crucial: Force immediate location delivery without OS batching in background
-            .setMinUpdateDistanceMeters(0f)
-            .setGranularity(Granularity.GRANULARITY_FINE)
-            .setWaitForAccurateLocation(false)
-            .build()
-
-        locationCallback = object : LocationCallback() {
-            override fun onLocationResult(result: LocationResult) {
-                for (loc in result.locations) {
-                    dispatchLocation(loc, sink)
-                }
-            }
+        val manager = context?.getSystemService(Context.LOCATION_SERVICE) as? LocationManager
+        if (manager == null) {
+            sink.error("UNAVAILABLE", "LocationManager is not available.", null)
+            return
         }
 
-        // Request location updates on background HandlerThread looper
-        val looper = backgroundHandler?.looper ?: Looper.getMainLooper()
-        fusedClient!!.requestLocationUpdates(request, locationCallback!!, looper)
+        val listener = object : LocationListener {
+            override fun onLocationChanged(location: Location) {
+                sink.success(locationToMap(location))
+            }
 
-        // Fallback raw Android LocationManager setup to ensure updates if FusedProvider stalls
-        startFallbackLocationManager(looper, sink)
-    }
+            // Overridden explicitly: these are abstract before API 30, and a
+            // missing implementation crashes when GPS is toggled.
+            override fun onProviderEnabled(provider: String) {}
 
-    @SuppressLint("MissingPermission")
-    private fun startFallbackLocationManager(looper: Looper, sink: EventChannel.EventSink) {
+            override fun onProviderDisabled(provider: String) {}
+
+            @Deprecated("Deprecated in Java")
+            override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) {}
+        }
+
         try {
-            val lm = locationManager ?: return
-            fallbackListener = object : LocationListener {
-                override fun onLocationChanged(loc: Location) {
-                    // Only dispatch from fallback if FusedProvider hasn't sent a location in > 3 seconds
-                    if (System.currentTimeMillis() - lastLocationTime > 3000L) {
-                        dispatchLocation(loc, sink)
-                    }
-                }
-            }
-            if (lm.isProviderEnabled(LocationManager.GPS_PROVIDER)) {
-                lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000L, 0f, fallbackListener!!, looper)
-            }
-        } catch (_: Exception) {}
-    }
-
-    private fun dispatchLocation(loc: Location, sink: EventChannel.EventSink) {
-        lastLocationTime = System.currentTimeMillis()
-        mainHandler.post {
-            sink.success(mapOf(
-                "timestamp" to loc.time,
-                "latitude"  to loc.latitude,
-                "longitude" to loc.longitude,
-                "altitude"  to loc.altitude,
-                "accuracy"  to loc.accuracy.toDouble(),
-                "speed"     to loc.speed.toDouble()
-            ))
+            // Registered even if GPS is currently switched off: updates start
+            // as soon as the user turns location back on.
+            // The main looper is the platform thread, where EventSink must be
+            // called. The foreground service keeps a partial wake lock and its
+            // "location" type keeps GNSS running while the screen is off.
+            manager.requestLocationUpdates(
+                LocationManager.GPS_PROVIDER,
+                MIN_TIME_MS,
+                0f,
+                listener,
+                Looper.getMainLooper()
+            )
+        } catch (e: SecurityException) {
+            sink.error("PERMISSION_DENIED", e.message, null)
+            return
+        } catch (e: IllegalArgumentException) {
+            sink.error("NO_GPS_PROVIDER", e.message, null)
+            return
         }
+
+        locationManager = manager
+        gnssListener = listener
     }
 
     override fun onCancel(arguments: Any?) = stopUpdates()
 
     private fun stopUpdates() {
-        locationCallback?.let { fusedClient?.removeLocationUpdates(it) }
-        locationCallback = null
-        fusedClient = null
-
-        fallbackListener?.let { locationManager?.removeUpdates(it) }
-        fallbackListener = null
+        gnssListener?.let { locationManager?.removeUpdates(it) }
+        gnssListener = null
         locationManager = null
-
-        stopBackgroundThread()
-        releaseWakeLock()
-    }
-
-    private fun startBackgroundThread() {
-        if (handlerThread == null) {
-            handlerThread = HandlerThread("FitLogLocationThread", android.os.Process.THREAD_PRIORITY_BACKGROUND).apply {
-                start()
-                backgroundHandler = Handler(looper)
-            }
-        }
-    }
-
-    private fun stopBackgroundThread() {
-        handlerThread?.quitSafely()
-        handlerThread = null
-        backgroundHandler = null
-    }
-
-    @SuppressLint("WakelockTimeout")
-    private fun acquireWakeLock() {
-        if (wakeLock == null) {
-            val powerManager = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
-            wakeLock = powerManager?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "FitLog::LocationWakeLock")
-            wakeLock?.acquire()
-        }
-    }
-
-    private fun releaseWakeLock() {
-        if (wakeLock?.isHeld == true) {
-            wakeLock?.release()
-        }
-        wakeLock = null
     }
 }
-

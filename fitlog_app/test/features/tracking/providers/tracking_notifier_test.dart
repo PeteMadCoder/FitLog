@@ -46,6 +46,12 @@ class FakePermissionService implements PermissionService {
 
   @override
   Future<bool> requestIgnoreBatteryOptimizationsPermission() async => true;
+
+  bool gpsRestrictedByPowerSaving = false;
+
+  @override
+  Future<bool> isGpsRestrictedByPowerSaving() async =>
+      gpsRestrictedByPowerSaving;
 }
 
 class FakeGpsService implements GpsService {
@@ -583,6 +589,55 @@ void main() {
       expect(state.distanceMeters, equals(500.0));
       expect(state.gpsPoints.length, equals(1));
       expect(state.gpsPoints.first.latitude, equals(37.7749));
+
+      newContainer.dispose();
+    });
+
+    test('restored GPS points are ordered chronologically', () async {
+      final draftWorkout = MockWorkout()
+        ..sportType = 'walking'
+        ..startTime = DateTime.now()
+        ..isCompleted = false
+        ..isPaused = true;
+      final workoutsCollection =
+          fakeIsar.collection<Workout>() as FakeIsarCollection<Workout>;
+      await workoutsCollection.put(draftWorkout);
+
+      final t0 = DateTime.now();
+      GpsPoint pointAt(int seconds, double lat) => GpsPoint()
+        ..latitude = lat
+        ..longitude = -8.62
+        ..timestamp = t0.add(Duration(seconds: seconds));
+      final a = pointAt(0, 41.280);
+      final b = pointAt(1, 41.281);
+      final c = pointAt(2, 41.282);
+
+      // Links are stored out of chronological order.
+      draftWorkout.gpsPoints.add(c);
+      draftWorkout.gpsPoints.add(a);
+      draftWorkout.gpsPoints.add(b);
+
+      final newContainer = ProviderContainer(
+        overrides: [
+          permissionServiceProvider.overrideWithValue(fakePermissionService),
+          gpsServiceProvider.overrideWithValue(fakeGpsService),
+          isarProvider.overrideWith((ref) => fakeIsar),
+        ],
+      );
+      newContainer.listen(trackingNotifierProvider, (_, __) {});
+      for (int i = 0; i < 20; i++) {
+        await Future.delayed(const Duration(milliseconds: 10));
+        if (newContainer.read(trackingNotifierProvider).status !=
+            TrackingStatus.idle) {
+          break;
+        }
+      }
+
+      final state = newContainer.read(trackingNotifierProvider);
+      expect(state.gpsPoints, orderedEquals([a, b, c]));
+      // A -> B -> C is about 222 m. The unsorted order C -> A -> B would
+      // have produced about 333 m.
+      expect(state.distanceMeters, closeTo(222.4, 1.0));
 
       newContainer.dispose();
     });

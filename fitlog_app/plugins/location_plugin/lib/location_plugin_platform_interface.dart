@@ -1,6 +1,7 @@
 import 'package:plugin_platform_interface/plugin_platform_interface.dart';
 
 import 'location_plugin_method_channel.dart';
+import 'location_power_save_status.dart';
 
 abstract class LocationPluginPlatform extends PlatformInterface {
   /// Constructs a LocationPluginPlatform.
@@ -25,5 +26,11 @@ abstract class LocationPluginPlatform extends PlatformInterface {
 
   Future<String?> getPlatformVersion() {
     throw UnimplementedError('platformVersion() has not been implemented.');
+  }
+
+  Future<LocationPowerSaveStatus?> getLocationPowerSaveStatus() {
+    throw UnimplementedError(
+      'getLocationPowerSaveStatus() has not been implemented.',
+    );
   }
 }

@@ -33,6 +33,12 @@ class FakePermissionService implements PermissionService {
   Future<bool> hasIgnoreBatteryOptimizationsPermission() async => true;
   @override
   Future<bool> requestIgnoreBatteryOptimizationsPermission() async => true;
+
+  bool gpsRestrictedByPowerSaving = false;
+
+  @override
+  Future<bool> isGpsRestrictedByPowerSaving() async =>
+      gpsRestrictedByPowerSaving;
 }
 
 class FakeGpsService implements GpsService {
@@ -247,6 +253,60 @@ void main() {
 
         // Verify that the Pause button is present (since we are recording)
         expect(find.byIcon(Icons.pause), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'Tapping start with battery saver off does not show the warning',
+      (WidgetTester tester) async {
+        fakePermission.gpsRestrictedByPowerSaving = false;
+        await tester.pumpWidget(createTestWidget());
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text('START WORKOUT'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Battery Saver Is On'), findsNothing);
+        expect(find.byType(ActiveWorkoutScreen), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'Battery saver warning: CANCEL keeps the tracker idle',
+      (WidgetTester tester) async {
+        fakePermission.gpsRestrictedByPowerSaving = true;
+        await tester.pumpWidget(createTestWidget());
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text('START WORKOUT'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Battery Saver Is On'), findsOneWidget);
+
+        await tester.tap(find.text('CANCEL'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Battery Saver Is On'), findsNothing);
+        expect(find.byType(ActiveWorkoutScreen), findsNothing);
+        expect(find.text('START WORKOUT'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'Battery saver warning: START ANYWAY starts the workout',
+      (WidgetTester tester) async {
+        fakePermission.gpsRestrictedByPowerSaving = true;
+        await tester.pumpWidget(createTestWidget());
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text('START WORKOUT'));
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text('START ANYWAY'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Battery Saver Is On'), findsNothing);
+        expect(find.byType(ActiveWorkoutScreen), findsOneWidget);
       },
     );
 

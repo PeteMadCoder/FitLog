@@ -1,4 +1,6 @@
 import 'dart:io';
+import 'package:flutter/foundation.dart';
+import 'package:location_plugin/location_plugin.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
@@ -88,6 +90,21 @@ class PermissionService {
       return status.isGranted;
     }
     return true;
+  }
+
+  /// Whether Android's battery saver may stop or throttle GPS while the
+  /// screen is off, which leaves gaps in a recorded route.
+  ///
+  /// Returns false when the state cannot be read (for example on platforms
+  /// without the native location plugin).
+  Future<bool> isGpsRestrictedByPowerSaving() async {
+    try {
+      final status = await LocationPlugin().getLocationPowerSaveStatus();
+      return status?.mayRestrictGps ?? false;
+    } catch (e) {
+      debugPrint('FitLog: could not read battery saver state: $e');
+      return false;
+    }
   }
 }
 

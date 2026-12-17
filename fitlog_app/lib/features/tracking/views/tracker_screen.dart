@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:fitlog_app/core/permissions/permission_service.dart';
 import 'package:fitlog_app/features/tracking/providers/tracking_notifier.dart';
 import 'package:fitlog_app/features/tracking/providers/tracking_state.dart';
 import 'package:fitlog_app/features/tracking/models/sport_type.dart';
@@ -18,6 +19,38 @@ class TrackerScreen extends ConsumerStatefulWidget {
 
 class _TrackerScreenState extends ConsumerState<TrackerScreen> {
   String _selectedSport = 'running';
+
+  /// Warns the user when battery saver may switch GPS off while the screen
+  /// is off. Returns true when tracking should start.
+  Future<bool> _confirmStartDespitePowerSaving() async {
+    final restricted = await ref
+        .read(permissionServiceProvider)
+        .isGpsRestrictedByPowerSaving();
+    if (!restricted || !mounted) return true;
+
+    final startAnyway = await showDialog<bool>(
+      context: context,
+      builder: (dialogCtx) => AlertDialog(
+        title: const Text('Battery Saver Is On'),
+        content: const Text(
+          'Battery saver can switch GPS off while the screen is off. '
+          'Your route would then have gaps. Turn battery saver off for '
+          'accurate tracking.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogCtx, false),
+            child: const Text('CANCEL'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(dialogCtx, true),
+            child: const Text('START ANYWAY'),
+          ),
+        ],
+      ),
+    );
+    return startAnyway == true;
+  }
 
   Future<void> _showSportPicker() async {
     final selected = await showModalBottomSheet<SportType>(
@@ -154,6 +187,8 @@ class _TrackerScreenState extends ConsumerState<TrackerScreen> {
                 height: 56,
                 child: ElevatedButton(
                   onPressed: () async {
+                    if (!await _confirmStartDespitePowerSaving()) return;
+
                     final result = await ref
                         .read(trackingNotifierProvider.notifier)
                         .startTracking(_selectedSport);

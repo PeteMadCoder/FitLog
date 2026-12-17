@@ -6,6 +6,7 @@ import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:fitlog_app/core/errors/result.dart';
 import 'package:fitlog_app/core/errors/exceptions.dart';
+import 'package:fitlog_app/core/utils/geo_utils.dart';
 import 'package:fitlog_app/core/permissions/permission_service.dart';
 import 'package:fitlog_app/features/tracking/services/gps_service.dart';
 import 'package:fitlog_app/features/tracking/models/gps_point.dart';
@@ -68,7 +69,9 @@ class TrackingNotifier extends _$TrackingNotifier {
       if (activeWorkout.gpsPoints.isAttached) {
         await activeWorkout.gpsPoints.load();
       }
-      final points = activeWorkout.gpsPoints.toList();
+      // Links are not guaranteed to be returned in chronological order.
+      final points = activeWorkout.gpsPoints.toList()
+        ..sort((a, b) => a.timestamp.compareTo(b.timestamp));
 
       if (activeWorkout.sensorData.isAttached) {
         await activeWorkout.sensorData.load();
@@ -285,7 +288,8 @@ class TrackingNotifier extends _$TrackingNotifier {
           workout.durationSeconds = recordedState.durationSeconds;
           
           if (workout.gpsPoints.isAttached) await workout.gpsPoints.load();
-          final points = workout.gpsPoints.toList();
+          final points = workout.gpsPoints.toList()
+            ..sort((a, b) => a.timestamp.compareTo(b.timestamp));
 
           double finalDistance = 0.0;
           double finalElevationGain = 0.0;
@@ -362,10 +366,10 @@ class TrackingNotifier extends _$TrackingNotifier {
     _onGpsPointReceived(point);
   }
 
+  /// Adds [point] to the live state. Points arrive here already filtered
+  /// by GpsPointFilter in the background isolate (TrackingTaskHandler), so
+  /// the live view and the persisted track contain the same points.
   void _onGpsPointReceived(GpsPoint point) {
-    if (point.accuracy != null && point.accuracy! > 80.0) {
-      return;
-    }
     final updatedPoints = List<GpsPoint>.from(state.gpsPoints)..add(point);
     double newDistance = state.distanceMeters;
     double newElevationGain = state.elevationGain;
@@ -398,15 +402,6 @@ class TrackingNotifier extends _$TrackingNotifier {
   }
 
   double _calculateDistance(
-      double lat1, double lon1, double lat2, double lon2) {
-    const r = 6371000.0;
-    final dLat = (lat2 - lat1) * pi / 180.0;
-    final dLon = (lon2 - lon1) * pi / 180.0;
-    final a = sin(dLat / 2) * sin(dLat / 2) +
-        cos(lat1 * pi / 180.0) *
-            cos(lat2 * pi / 180.0) *
-            sin(dLon / 2) *
-            sin(dLon / 2);
-    return r * 2 * atan2(sqrt(a), sqrt(1 - a));
-  }
+          double lat1, double lon1, double lat2, double lon2) =>
+      GeoUtils.distanceMeters(lat1, lon1, lat2, lon2);
 }

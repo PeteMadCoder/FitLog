@@ -116,6 +116,69 @@ void main() {
       expect(result, isTrue);
     });
 
+    group('isGpsRestrictedByPowerSaving', () {
+      const pluginChannel = MethodChannel('location_plugin');
+      late Object? powerSaveResponse;
+
+      setUp(() {
+        powerSaveResponse = null;
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(pluginChannel, (MethodCall call) async {
+              if (call.method == 'getLocationPowerSaveStatus') {
+                return powerSaveResponse;
+              }
+              return null;
+            });
+      });
+
+      tearDown(() {
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(pluginChannel, null);
+      });
+
+      test('returns true when battery saver is on', () async {
+        powerSaveResponse = {
+          'isPowerSaveMode': true,
+          'locationPowerSaveMode': 0,
+        };
+        expect(
+          await permissionService.isGpsRestrictedByPowerSaving(),
+          isTrue,
+        );
+      });
+
+      test('returns true when the location mode disables GPS', () async {
+        powerSaveResponse = {
+          'isPowerSaveMode': false,
+          'locationPowerSaveMode': 1,
+        };
+        expect(
+          await permissionService.isGpsRestrictedByPowerSaving(),
+          isTrue,
+        );
+      });
+
+      test('returns false when battery saver is off', () async {
+        powerSaveResponse = {
+          'isPowerSaveMode': false,
+          'locationPowerSaveMode': 0,
+        };
+        expect(
+          await permissionService.isGpsRestrictedByPowerSaving(),
+          isFalse,
+        );
+      });
+
+      test('returns false when the plugin is unavailable', () async {
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(pluginChannel, null);
+        expect(
+          await permissionService.isGpsRestrictedByPowerSaving(),
+          isFalse,
+        );
+      });
+    });
+
     test('permissionServiceProvider supplies the service', () {
       final container = ProviderContainer();
       addTearDown(container.dispose);
