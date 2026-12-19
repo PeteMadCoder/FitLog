@@ -5,7 +5,12 @@
 
 ## Table of Contents
 
-## Repo structure
+- [Repo Structure](#repo-structure)
+- [Build the app](#build-the-app)
+  - [Build the app for developers](#build-the-app-for-developers)
+- [Extract data from Sports Tracker](#extract-data-from-sports-tracker)
+
+## Repo Structure
 
 This is the repo structure:
 - **docs/**: repository documentation
